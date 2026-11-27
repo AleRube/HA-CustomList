@@ -78,6 +78,7 @@ const CLC_ICONS = {
 const CLC_STYLE = `
 :host { display: block; }
 [hidden] { display: none !important; }
+.wrap > div:empty { display: none; }
 ha-card { padding: 16px 16px 12px; }
 .wrap { display: flex; flex-direction: column; gap: 14px; }
 button { font: inherit; color: inherit; cursor: pointer; }
