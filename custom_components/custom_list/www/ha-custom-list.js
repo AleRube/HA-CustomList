@@ -1,11 +1,11 @@
 /*
  * Custom List Card per Home Assistant
- * Liste della spesa (e non solo) basate sulle entità To-do,
- * con categorie personalizzabili, controllo dei doppioni e sezione "Nel carrello".
+ * Liste di qualsiasi tipo (spesa, invitati, materiali, film…) basate sulle entità To-do,
+ * con categorie personalizzabili, controllo dei doppioni e sezione "Spuntati".
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.3.0';
+const CLC_VERSION = '0.4.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -60,7 +60,6 @@ function clcBuildDesc(cat, rest) {
 }
 
 const CLC_ICONS = {
-  cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1l1.7-6.8H6.2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -86,8 +85,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 svg { width: 18px; height: 18px; flex: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .head { display: flex; align-items: center; gap: 12px; }
-.head .ic { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary-color); background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12); flex: none; }
-.head .ic svg { width: 22px; height: 22px; }
 .title { font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
 .sub { font-size: 13px; color: var(--secondary-text-color); }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -195,7 +192,7 @@ class CustomListCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const first = hass ? Object.keys(hass.states).find((e) => e.startsWith('todo.')) : null;
-    return { title: 'Liste', entities: first ? [first] : [] };
+    return { entities: first ? [first] : [] };
   }
 
   setConfig(config) {
@@ -205,7 +202,7 @@ class CustomListCard extends HTMLElement {
       if (!e.entity || !String(e.entity).startsWith('todo.')) throw new Error('Ogni lista deve essere un\'entità todo.*');
     });
     this._config = {
-      title: config.title || 'Liste',
+      title: config.title ? String(config.title) : '',
       entities,
       categories: Array.isArray(config.categories) && config.categories.length ? config.categories.map(String) : null,
     };
@@ -507,7 +504,7 @@ class CustomListCard extends HTMLElement {
     inp.value = '';
     this._pending = null;
     this._renderPending();
-    this._showToast(item.done ? '«' + item.name + '» era già spuntato: rimesso da prendere' : '«' + item.name + '» è già in lista', clcNorm(item.name), item.cat);
+    this._showToast(item.done ? '«' + item.name + '» era già spuntata: ho tolto la spunta' : '«' + item.name + '» è già in lista', clcNorm(item.name), item.cat);
     this._renderData();
   }
 
@@ -634,13 +631,7 @@ class CustomListCard extends HTMLElement {
       <style>${CLC_STYLE}</style>
       <ha-card>
         <div class="wrap">
-          <div class="head">
-            <div class="ic">${CLC_ICONS.cart}</div>
-            <div style="flex:1;min-width:0">
-              <div class="title" id="title"></div>
-              <div class="sub" id="summary"></div>
-            </div>
-          </div>
+          <div class="head" id="head" hidden><div class="title" id="title"></div></div>
           <div class="tabs" id="tabs" role="tablist" aria-label="Scegli la lista"></div>
           <div class="panel" id="newlist" hidden>
             <label for="newlistInp" class="msg">Nome della nuova lista</label>
@@ -657,8 +648,8 @@ class CustomListCard extends HTMLElement {
             </div>
           </div>
           <div class="addrow">
-            <label for="inp" class="sr">Cosa ti serve?</label>
-            <input id="inp" type="text" placeholder="Cosa ti serve?" autocomplete="off" enterkeyhint="done">
+            <label for="inp" class="sr">Nuova voce</label>
+            <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="done">
             <button class="btn" data-action="add" type="button">${CLC_ICONS.plus}Aggiungi</button>
           </div>
           <div class="opts">
@@ -927,6 +918,7 @@ class CustomListCard extends HTMLElement {
   _renderAll() {
     if (!this._built || !this._config) return;
     this.shadowRoot.getElementById('title').textContent = this._config.title;
+    this.shadowRoot.getElementById('head').hidden = !this._config.title;
     this._renderTabs();
     this._renderCatSelect();
     this._renderPending();
@@ -974,7 +966,7 @@ class CustomListCard extends HTMLElement {
     // le voci proposte usano lo stesso indice di _rows
     const picks = items.map((i) => {
       const idx = this._rowIndex(i);
-      return `<button type="button" class="pick" data-action="pick" data-i="${idx}"><span>${clcEsc(i.name)}</span><span>${i.done ? 'spuntato · rimetti' : 'già da prendere'}</span></button>`;
+      return `<button type="button" class="pick" data-action="pick" data-i="${idx}"><span>${clcEsc(i.name)}</span><span>${i.done ? 'spuntata · togli la spunta' : 'già in lista'}</span></button>`;
     }).join('');
     const n = clcEsc(this._pending.name);
     el.innerHTML = `<div class="panel" role="group" aria-label="Voci simili già in lista">
@@ -1037,14 +1029,14 @@ class CustomListCard extends HTMLElement {
     if (!items.length) {
       html = '<div class="empty">Lista vuota: scrivi qualcosa e premi Aggiungi.</div>';
     } else if (!todo.length) {
-      html = '<div class="empty">Hai preso tutto quello che serviva.</div>';
+      html = '<div class="empty">Hai spuntato tutto.</div>';
     }
     if (this._sort === 'cat') {
       const groups = cats.map((c, ci) => ({ c, ci, items: todo.filter((i) => i.cat === c) })).filter((g) => g.items.length);
       this._visibleCats = groups.map((g) => g.c);
       if (groups.length) {
         const allClosed = groups.every((g) => this._collapsed[g.c]);
-        html += `<div class="bar"><span>Da prendere: ${todo.length}</span><button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button></div>`;
+        html += `<div class="bar"><span>Da spuntare: ${todo.length}</span><button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button></div>`;
       }
       groups.forEach((g) => {
         const open = !this._collapsed[g.c];
@@ -1056,7 +1048,7 @@ class CustomListCard extends HTMLElement {
       html += '<div class="group">' + todo.map((i) => this._row(i, true, cats)).join('') + '</div>';
     }
     if (cart.length) {
-      html += `<div class="group cart"><button type="button" class="ghead" data-action="cart" aria-expanded="${this._cartOpen}">${CLC_ICONS.chevron}<span class="gn">Nel carrello</span><span class="badge">${cart.length}</span></button>`;
+      html += `<div class="group cart"><button type="button" class="ghead" data-action="cart" aria-expanded="${this._cartOpen}">${CLC_ICONS.chevron}<span class="gn">Spuntati</span><span class="badge">${cart.length}</span></button>`;
       if (this._cartOpen) html += cart.map((i) => this._row(i, true, cats)).join('');
       html += '</div>';
     }
@@ -1070,9 +1062,8 @@ class CustomListCard extends HTMLElement {
     const done = items.filter((i) => i.done).length;
     const pct = items.length ? Math.round((done / items.length) * 100) : 0;
     this.shadowRoot.getElementById('prog').style.width = pct + '%';
-    this.shadowRoot.getElementById('progress').textContent = done + ' di ' + items.length + ' nel carrello';
-    const kind = !this._active ? '' : (this._isPriv(this._active) ? 'Privata · ' : 'Condivisa · ');
-    this.shadowRoot.getElementById('summary').textContent = kind + 'ancora da prendere: ' + (items.length - done);
+    const kindLabel = !this._active ? '' : (this._isPriv(this._active) ? 'Privata · ' : 'Condivisa · ');
+    this.shadowRoot.getElementById('progress').textContent = kindLabel + done + ' di ' + items.length + ' spuntate';
     this.shadowRoot.getElementById('listsetBtn').hidden = !this._isPriv(this._active);
   }
 
@@ -1103,7 +1094,7 @@ class CustomListCard extends HTMLElement {
       <div>${rows}</div>
       <div class="addcat"><label for="mnew" class="sr">Nuova categoria</label><input id="mnew" class="small" type="text" placeholder="Nuova categoria" autocomplete="off">
         <button type="button" class="btn small" data-action="cat-add">${CLC_ICONS.plus}Aggiungi</button></div>
-      <div class="sub">L'ordine delle categorie è quello in cui le vedi nella lista: mettile nell'ordine dei reparti del tuo supermercato.</div>
+      <div class="sub">L'ordine delle categorie è quello in cui le vedi nella lista: mettile nell'ordine che preferisci (per la spesa, per esempio, quello dei reparti del supermercato).</div>
     </div>`;
   }
 }
@@ -1117,7 +1108,7 @@ if (!window.customCards.some((c) => c.type === 'custom-list-card')) {
   window.customCards.push({
     type: 'custom-list-card',
     name: 'Custom List Card',
-    description: 'Lista della spesa con categorie personalizzabili, controllo dei doppioni e sezione «Nel carrello».',
+    description: 'Liste di ogni tipo (spesa, invitati, materiali, film…) con categorie personalizzabili, controllo dei doppioni, liste condivise e private.',
     preview: false,
   });
 }

@@ -1,20 +1,20 @@
-# Custom List Card
+# Custom List
 
 <img src="custom_components/custom_list/brand/icon.png" alt="" width="96">
 
-Card per Home Assistant per la lista della spesa (e qualsiasi altra lista), costruita sulle entità **To-do** di Home Assistant.
+Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film…), costruita sulle entità **To-do** di Home Assistant.
 
 <img src="docs/screenshot.png" alt="Custom List Card con le voci simili proposte" width="420">
 
 - Scrivi cosa ti serve e premi **Aggiungi** (o Invio).
-- **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata torna da prendere.
+- **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata le viene tolta la spunta.
 - **Voci simili**: se scrivi «carote» e in lista ci sono «Carote rosse» e «Carote gialle», la card te le propone e scegli tu se riprendere una di quelle o aggiungere solo «Carote».
 - **Categorie** assegnate in automatico (frutta e verdura, latticini, dispensa…) oppure scelte a mano.
 - **Categorie personalizzabili**: le crei, rinomini, elimini e metti nell'ordine dei reparti del tuo supermercato.
-- **Nel carrello**: le voci spuntate escono dalla loro categoria e finiscono in una sezione unica, sempre chiusa. Se le togli la spunta o le riaggiungi, tornano nella loro categoria.
+- **Spuntati**: le voci spuntate escono dalla loro categoria e finiscono in una sezione unica, sempre chiusa. Se le togli la spunta o le riaggiungi, tornano nella loro categoria.
 - Categorie **comprimibili** una per una o tutte insieme con «Comprimi tutto».
 - Ordinamento **per categorie** o **alfabetico (A–Z)**.
-- Più liste nella stessa card (Spesa, Ferramenta, Farmacia…), con il numero di cose ancora da prendere.
+- Più liste nella stessa card (Spesa, Invitati, Materiali, Film…), con il numero di voci ancora da spuntare.
 - **Liste condivise o private**: chi crea una lista sceglie se la vedono e la modificano tutti gli utenti di casa, oppure se la vede solo lui.
 - Segue il tema di Home Assistant (chiaro e scuro).
 
@@ -67,14 +67,12 @@ Con **+ Lista** crei una nuova lista e scegli come farla:
 
 ```yaml
 type: custom:custom-list-card
-title: Liste
 ```
 
 Oppure, per mostrare solo alcune liste condivise:
 
 ```yaml
 type: custom:custom-list-card
-title: Liste
 entities:
   - todo.spesa
   - entity: todo.ferramenta
@@ -83,7 +81,7 @@ entities:
 
 | Opzione | Descrizione |
 |---|---|
-| `title` | Titolo della card (predefinito «Liste»). |
+| `title` | Facoltativo: titolo da mostrare sopra la card. Se manca, la card non ha titolo. |
 | `entities` | Le liste condivise da mostrare. Se manca, la card mostra tutte le entità `todo.*` (consigliato). Ogni voce può essere l'id dell'entità o un oggetto con `entity` e `name`. Le liste private dell'utente si vedono sempre. |
 | `categories` | Facoltativo: elenco iniziale delle categorie, al posto di quelle predefinite. Dopo la prima modifica dalla card vale l'elenco salvato. |
 
@@ -106,7 +104,7 @@ categories:
 - **Nuova categoria**: dal menu Categoria scegli *+ Nuova categoria…*, oppure usa il pulsante **Categorie** in fondo alla card.
 - **Spostare una voce** in un'altra categoria: tocca l'icona della cartella accanto alla voce. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.
-- **Spuntare**: tocca la voce; va in «Nel carrello». *Rimuovi spuntati* cancella dalla lista tutte le voci già prese.
+- **Spuntare**: tocca la voce; va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
 
 ## Dove vengono salvati i dati
 
