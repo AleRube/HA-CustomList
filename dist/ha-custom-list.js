@@ -1,0 +1,869 @@
+/*
+ * Custom List Card per Home Assistant
+ * Liste della spesa (e non solo) basate sulle entità To-do,
+ * con categorie personalizzabili, controllo dei doppioni e sezione "Nel carrello".
+ * https://github.com/AleRube/HA-CustomList
+ */
+
+const CLC_VERSION = '0.1.0';
+const CLC_STORE_KEY = 'custom_list_card';
+const CLC_UI_KEY = 'custom-list-card:ui';
+const CLC_SET_DESCRIPTION = 64; // TodoListEntityFeature.SET_DESCRIPTION
+const CLC_OTHER = 'Altro';
+
+const CLC_DEFAULT_CATS = [
+  'Frutta e verdura', 'Panetteria', 'Latticini', 'Carne e pesce', 'Dispensa',
+  'Bevande', 'Surgelati', 'Casa e igiene', CLC_OTHER,
+];
+
+const CLC_DICT = {
+  'Frutta e verdura': ['mel', 'pomodor', 'banan', 'insalat', 'zucchin', 'patat', 'cipoll', 'limon', 'aranc', 'carot', 'frutta', 'verdur', 'pere', 'uva', 'aglio', 'basilic', 'spinac', 'fragol', 'kiwi', 'peperon', 'melanzan', 'finocch', 'sedano', 'prezzemol', 'funghi', 'avocad', 'ananas', 'pesche', 'albicocc', 'cetriol', 'rucola', 'lattuga'],
+  'Panetteria': ['pane', 'panin', 'focacc', 'grissin', 'cornett', 'brioche', 'cracker', 'fette biscott', 'piadin', 'tramezzin'],
+  'Latticini': ['latte', 'yogurt', 'burro', 'formagg', 'mozzarell', 'parmigian', 'grana', 'ricott', 'panna', 'mascarpon', 'uova', 'stracchin', 'gorgonzol', 'scamorz'],
+  'Carne e pesce': ['pollo', 'manzo', 'maial', 'carne', 'macinat', 'salsicc', 'prosciutt', 'salam', 'tonno', 'salmon', 'pesce', 'tacchin', 'bresaol', 'wurstel', 'mortadell', 'speck', 'gamber', 'merluzz', 'vitell', 'bistecc', 'hamburger'],
+  'Dispensa': ['pasta', 'spaghett', 'penne', 'riso', 'caffe', 'zucchero', 'farina', 'olio', 'aceto', 'sale', 'passata', 'pelati', 'legum', 'ceci', 'fagiol', 'lenticch', 'biscott', 'marmellat', 'cereal', 'miele', 'pesto', 'sugo', 'tisan', 'nutella', 'cioccolat', 'lievit'],
+  'Bevande': ['acqua', 'vino', 'birra', 'succo', 'aranciata', 'coca', 'bibit', 'spumant', 'prosecc', 'chinotto', 'gassosa'],
+  'Surgelati': ['surgel', 'gelat', 'piselli', 'bastoncin', 'minestron', 'patatine surg'],
+  'Casa e igiene': ['detersiv', 'carta', 'sapone', 'shampoo', 'balsamo', 'dentifric', 'spazzolin', 'spugn', 'sacchett', 'ammorbid', 'candeggin', 'scottex', 'fazzolett', 'deodorant', 'bagnoschiuma', 'pellicol', 'alluminio', 'brillantant', 'pastiglie lavast', 'sgrassator', 'rotoli'],
+};
+
+const CLC_CAT_RE = /^\[cat:([^\]]*)\][ \t]*\r?\n?/;
+
+function clcNorm(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+function clcStem(w) { return w.length > 4 ? w.replace(/[aeiou]$/, '') : w; }
+function clcSimilar(q, name) {
+  const qs = clcNorm(q).split(' ').filter(Boolean).map(clcStem);
+  const ws = clcNorm(name).split(' ');
+  return qs.length > 0 && qs.every((t) => ws.some((w) => w.indexOf(t) === 0));
+}
+function clcCap(s) {
+  const t = String(s).trim().replace(/\s+/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function clcCatName(s) {
+  const t = String(s || '').replace(/[\[\]\n\r]/g, ' ').trim();
+  return t ? clcCap(t).slice(0, 40) : '';
+}
+function clcEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function clcParseDesc(d) {
+  const text = d || '';
+  const m = text.match(CLC_CAT_RE);
+  return m ? { cat: m[1].trim(), rest: text.slice(m[0].length) } : { cat: null, rest: text };
+}
+function clcBuildDesc(cat, rest) {
+  return '[cat:' + cat + ']' + (rest ? '\n' + rest : '');
+}
+
+const CLC_ICONS = {
+  cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1l1.7-6.8H6.2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  fold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>',
+  tags: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>',
+};
+
+const CLC_STYLE = `
+:host { display: block; }
+[hidden] { display: none !important; }
+ha-card { padding: 16px 16px 12px; }
+.wrap { display: flex; flex-direction: column; gap: 14px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+svg { width: 18px; height: 18px; flex: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.head { display: flex; align-items: center; gap: 12px; }
+.head .ic { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary-color); background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12); flex: none; }
+.head .ic svg { width: 22px; height: 22px; }
+.title { font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
+.sub { font-size: 13px; color: var(--secondary-text-color); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--divider-color); background: transparent; font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; color: var(--primary-text-color); }
+.tab .n { font-size: 12px; opacity: 0.8; }
+.tab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+.addrow { display: flex; gap: 8px; }
+input[type="text"] { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
+input.small { height: 40px; font-size: 15px; }
+.btn { height: 48px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 500; font-size: 15px; display: flex; align-items: center; gap: 6px; flex: none; }
+.btn.small { height: 40px; padding: 0 14px; font-size: 14px; }
+.btn.ghost { background: none; color: var(--secondary-text-color); }
+.link { min-height: 40px; padding: 0 10px; border: 0; background: none; border-radius: 8px; color: var(--primary-color); font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.opts { display: flex; gap: 8px; align-items: center; }
+.opts label { font-size: 13px; color: var(--secondary-text-color); }
+.opts select { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 14px; }
+.seg { display: flex; background: var(--secondary-background-color); border-radius: 8px; padding: 2px; flex: none; }
+.seg button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary-text-color); font-size: 13px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
+.panel { border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--secondary-background-color); }
+.panel .msg { font-size: 14px; line-height: 1.4; color: var(--primary-text-color); }
+.panel .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.pick { min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); font-size: 15px; font-weight: 500; text-align: left; }
+.pick span:last-child { font-size: 12px; font-weight: 400; color: var(--secondary-text-color); }
+.toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.18); color: var(--primary-text-color); font-size: 14px; }
+.toast:empty { display: none; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: flex; justify-content: space-between; align-items: center; padding-left: 10px; font-size: 13px; color: var(--secondary-text-color); }
+.empty { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
+.group { display: flex; flex-direction: column; }
+.ghead { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 0; border-top: 1px solid var(--divider-color); background: transparent; color: var(--secondary-text-color); text-align: left; }
+.ghead svg { width: 16px; height: 16px; transition: transform 0.2s; }
+.ghead[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ghead .gn { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.ghead .badge { font-size: 12px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: var(--secondary-background-color); display: flex; align-items: center; justify-content: center; }
+.group.cart .ghead { border-top: 0; border-radius: 10px; background: var(--secondary-background-color); margin-top: 6px; }
+.group.cart .ghead .badge { background: var(--card-background-color, #fff); }
+.row { display: flex; align-items: center; border-radius: 10px; transition: background 0.4s; }
+.row.flash { background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.16); }
+.chk { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 10px; border: 0; background: none; text-align: left; }
+.box { width: 22px; height: 22px; box-sizing: border-box; flex: none; border-radius: 6px; border: 2px solid var(--secondary-text-color); display: flex; align-items: center; justify-content: center; color: var(--text-primary-color, #fff); }
+.box svg { width: 14px; height: 14px; opacity: 0; }
+.chk[aria-pressed="true"] .box { background: var(--primary-color); border-color: var(--primary-color); }
+.chk[aria-pressed="true"] .box svg { opacity: 1; }
+.name { flex: 1; min-width: 0; font-size: 16px; color: var(--primary-text-color); overflow-wrap: anywhere; }
+.chk[aria-pressed="true"] .name { color: var(--secondary-text-color); text-decoration: line-through; text-decoration-thickness: 2px; }
+.tag { font-size: 12px; color: var(--secondary-text-color); flex: none; }
+.ibtn { width: 40px; height: 40px; flex: none; border: 0; background: none; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); position: relative; }
+.ibtn select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.foot { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--divider-color); }
+.prog { height: 6px; border-radius: 3px; background: var(--secondary-background-color); overflow: hidden; }
+.prog div { height: 6px; background: var(--primary-color); border-radius: 3px; transition: width 0.3s; }
+.foot .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--secondary-text-color); }
+.foot .line .r { display: flex; gap: 4px; }
+.mrow { display: flex; align-items: center; gap: 4px; min-height: 44px; border-bottom: 1px solid var(--divider-color); }
+.mrow:last-of-type { border-bottom: 0; }
+.mrow .mn { flex: 1; min-width: 0; font-size: 15px; color: var(--primary-text-color); padding-left: 4px; }
+.mrow .fixed { font-size: 12px; color: var(--secondary-text-color); padding-right: 8px; }
+.mhead { display: flex; justify-content: space-between; align-items: center; font-weight: 500; color: var(--primary-text-color); }
+.danger { color: var(--error-color, #db4437); font-weight: 500; font-size: 13px; width: auto; padding: 0 10px; }
+.addcat { display: flex; gap: 8px; padding-top: 4px; }
+.err { color: var(--error-color, #db4437); font-size: 14px; }
+`;
+
+class CustomListCard extends HTMLElement {
+  constructor() {
+    super();
+    this._items = {};
+    this._unsubs = {};
+    this._ud = { categories: null, itemCats: {} };
+    this._udLoaded = false;
+    this._active = null;
+    this._pending = null;
+    this._toast = '';
+    this._flashKey = null;
+    this._cartOpen = false;
+    this._manageOpen = false;
+    this._editCat = -1;
+    this._confirmDel = -1;
+    this._rows = [];
+    this._catsCache = [];
+    this._entityKey = '';
+    let ui = {};
+    try { ui = JSON.parse(localStorage.getItem(CLC_UI_KEY) || '{}'); } catch (e) { ui = {}; }
+    this._sort = ui.sort === 'az' ? 'az' : 'cat';
+    this._collapsed = ui.collapsed || {};
+  }
+
+  static getStubConfig(hass) {
+    const first = hass ? Object.keys(hass.states).find((e) => e.startsWith('todo.')) : null;
+    return { title: 'Liste', entities: first ? [first] : [] };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error('Configurazione non valida');
+    const entities = (config.entities || []).map((e) => (typeof e === 'string' ? { entity: e } : e));
+    entities.forEach((e) => {
+      if (!e.entity || !String(e.entity).startsWith('todo.')) throw new Error('Ogni lista deve essere un\'entità todo.*');
+    });
+    this._config = {
+      title: config.title || 'Liste',
+      entities,
+      categories: Array.isArray(config.categories) && config.categories.length ? config.categories.map(String) : null,
+    };
+    this._entityKey = '';
+    if (this._hass) this._syncEntities();
+  }
+
+  getCardSize() { return 8; }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (!this._built) this._build();
+    if (first) this._loadUserData();
+    this._syncEntities();
+  }
+
+  connectedCallback() {
+    if (this._hass) { this._entityKey = ''; this._syncEntities(); }
+  }
+
+  disconnectedCallback() {
+    this._unsubscribeAll();
+    this._entityKey = '';
+    clearTimeout(this._tm);
+  }
+
+  /* ---------- dati ---------- */
+
+  _entityIds() {
+    if (this._config.entities.length) return this._config.entities.map((e) => e.entity);
+    return Object.keys(this._hass.states).filter((e) => e.startsWith('todo.')).sort();
+  }
+
+  _entityName(eid) {
+    const conf = this._config.entities.find((e) => e.entity === eid);
+    if (conf && conf.name) return conf.name;
+    const st = this._hass.states[eid];
+    return (st && st.attributes.friendly_name) || eid.replace('todo.', '');
+  }
+
+  _supportsDesc(eid) {
+    const st = this._hass.states[eid];
+    return !!(st && ((st.attributes.supported_features || 0) & CLC_SET_DESCRIPTION));
+  }
+
+  _syncEntities() {
+    if (!this._hass || !this._config) return;
+    const ids = this._entityIds();
+    const key = ids.join('|');
+    if (key === this._entityKey) return;
+    this._entityKey = key;
+    this._unsubscribeAll();
+    if (!ids.includes(this._active)) this._active = ids[0] || null;
+    ids.forEach((eid) => this._subscribe(eid));
+    this._renderAll();
+  }
+
+  async _subscribe(eid) {
+    try {
+      const unsub = await this._hass.connection.subscribeMessage((msg) => {
+        this._items[eid] = msg.items || [];
+        if (eid === this._active) this._renderData(); else this._renderTabs();
+      }, { type: 'todo/item/subscribe', entity_id: eid });
+      if (this._entityKey.split('|').includes(eid)) this._unsubs[eid] = unsub; else unsub();
+    } catch (e) {
+      try {
+        const res = await this._hass.callWS({ type: 'todo/item/list', entity_id: eid });
+        this._items[eid] = res.items || [];
+        this._renderData();
+      } catch (e2) {
+        this._error = 'Impossibile leggere ' + eid;
+        this._renderData();
+      }
+    }
+  }
+
+  _unsubscribeAll() {
+    Object.values(this._unsubs).forEach((u) => { try { u(); } catch (e) { /* ignorato */ } });
+    this._unsubs = {};
+  }
+
+  async _loadUserData() {
+    try {
+      const res = await this._hass.callWS({ type: 'frontend/get_user_data', key: CLC_STORE_KEY });
+      if (res && res.value) this._ud = { categories: res.value.categories || null, itemCats: res.value.itemCats || {} };
+    } catch (e) { /* nessun dato salvato */ }
+    this._udLoaded = true;
+    this._renderAll();
+  }
+
+  _saveUserData() {
+    if (!this._hass) return;
+    this._hass.callWS({ type: 'frontend/set_user_data', key: CLC_STORE_KEY, value: this._ud }).catch(() => {});
+  }
+
+  _saveUi() {
+    try { localStorage.setItem(CLC_UI_KEY, JSON.stringify({ sort: this._sort, collapsed: this._collapsed })); } catch (e) { /* ignorato */ }
+  }
+
+  _baseCats() {
+    let c = (this._ud.categories && this._ud.categories.length) ? this._ud.categories.slice()
+      : (this._config.categories || CLC_DEFAULT_CATS).slice();
+    const seen = new Set();
+    c = c.map((x) => String(x).trim()).filter((x) => x && !seen.has(clcNorm(x)) && seen.add(clcNorm(x)));
+    c = c.filter((x) => clcNorm(x) !== clcNorm(CLC_OTHER));
+    c.push(CLC_OTHER);
+    return c;
+  }
+
+  _guessCat(name, cats) {
+    const known = this._ud.itemCats[clcNorm(name)];
+    if (known && cats.includes(known)) return known;
+    const n = clcNorm(name);
+    const exact = cats.find((c) => clcNorm(c) === n);
+    if (exact) return exact;
+    for (const c of Object.keys(CLC_DICT)) {
+      if (!cats.includes(c)) continue;
+      if (CLC_DICT[c].some((k) => n.indexOf(k) === 0 || n.indexOf(' ' + k) >= 0)) return c;
+    }
+    return CLC_OTHER;
+  }
+
+  _mapItems(eid, base) {
+    const desc = this._supportsDesc(eid);
+    return (this._items[eid] || []).map((it) => {
+      const p = clcParseDesc(it.description);
+      let cat = desc ? p.cat : null;
+      if (!cat) cat = this._guessCat(it.summary, base);
+      return { uid: it.uid, name: it.summary, done: it.status === 'completed', cat, rest: p.rest, eid };
+    });
+  }
+
+  _cats(items) {
+    const base = this._baseCats();
+    const extra = [];
+    items.forEach((i) => {
+      if (!base.some((c) => clcNorm(c) === clcNorm(i.cat)) && !extra.some((c) => clcNorm(c) === clcNorm(i.cat))) extra.push(i.cat);
+    });
+    return base.slice(0, -1).concat(extra, [CLC_OTHER]);
+  }
+
+  _activeItems() {
+    if (!this._active) return [];
+    return this._mapItems(this._active, this._baseCats());
+  }
+
+  /* ---------- servizi ---------- */
+
+  _call(service, data) {
+    return this._hass.callService('todo', service, data, { entity_id: this._active }).catch((e) => {
+      this._showToast('Errore: ' + (e && e.message ? e.message : service));
+    });
+  }
+
+  _setLocal(uid, patch) {
+    const list = this._items[this._active] || [];
+    this._items[this._active] = list.map((i) => (i.uid === uid ? Object.assign({}, i, patch) : i));
+  }
+
+  _showToast(msg, flashKey, cat) {
+    this._toast = msg || '';
+    this._flashKey = flashKey || null;
+    if (cat && this._collapsed[cat]) { this._collapsed[cat] = false; this._saveUi(); }
+    clearTimeout(this._tm);
+    this._tm = setTimeout(() => { this._toast = ''; this._flashKey = null; this._renderToast(); this._renderList(); }, 2800);
+    this._renderToast();
+  }
+
+  _rememberCat(name, cat) {
+    this._ud.itemCats[clcNorm(name)] = cat;
+    this._saveUserData();
+  }
+
+  _add(force) {
+    const inp = this.shadowRoot.getElementById('inp');
+    const raw = (inp.value || '').trim();
+    if (!raw || !this._active) return;
+    const items = this._activeItems();
+    const found = items.find((i) => clcNorm(i.name) === clcNorm(raw));
+    if (found) { this._reuse(found); return; }
+    if (!force) {
+      const sim = items.filter((i) => clcSimilar(raw, i.name));
+      if (sim.length) {
+        this._pending = { name: clcCap(raw), uids: sim.map((i) => i.uid) };
+        this._toast = '';
+        this._renderPending(); this._renderToast();
+        return;
+      }
+    }
+    const sel = this.shadowRoot.getElementById('cat').value;
+    const cats = this._cats(items);
+    const name = clcCap(raw);
+    const cat = (sel && sel !== '__auto' && cats.includes(sel)) ? sel : this._guessCat(name, cats);
+    if (sel && sel !== '__auto') this._rememberCat(name, cat);
+    const data = { item: name };
+    if (this._supportsDesc(this._active)) data.description = clcBuildDesc(cat, '');
+    else this._rememberCat(name, cat);
+    this._call('add_item', data);
+    inp.value = '';
+    this._pending = null;
+    this._renderPending();
+    this._showToast('', clcNorm(name), cat);
+  }
+
+  _reuse(item) {
+    const inp = this.shadowRoot.getElementById('inp');
+    if (item.done) {
+      this._setLocal(item.uid, { status: 'needs_action' });
+      this._call('update_item', { item: item.uid, status: 'needs_action' });
+    }
+    inp.value = '';
+    this._pending = null;
+    this._renderPending();
+    this._showToast(item.done ? '«' + item.name + '» era già spuntato: rimesso da prendere' : '«' + item.name + '» è già in lista', clcNorm(item.name), item.cat);
+    this._renderData();
+  }
+
+  _toggle(item) {
+    const status = item.done ? 'needs_action' : 'completed';
+    this._setLocal(item.uid, { status });
+    this._call('update_item', { item: item.uid, status });
+    this._renderData();
+  }
+
+  _remove(item) {
+    this._items[this._active] = (this._items[this._active] || []).filter((i) => i.uid !== item.uid);
+    this._call('remove_item', { item: [item.uid] });
+    this._renderData();
+  }
+
+  _move(item, cat) {
+    if (!cat || cat === item.cat) return;
+    this._rememberCat(item.name, cat);
+    if (this._supportsDesc(this._active)) {
+      const description = clcBuildDesc(cat, item.rest);
+      this._setLocal(item.uid, { description });
+      this._call('update_item', { item: item.uid, description });
+    }
+    this._showToast('«' + item.name + '» spostato in ' + cat, clcNorm(item.name), cat);
+    this._renderData();
+  }
+
+  _clearDone() {
+    if (!this._activeItems().some((i) => i.done)) return;
+    this._items[this._active] = (this._items[this._active] || []).filter((i) => i.status !== 'completed');
+    this._call('remove_completed_items', {});
+    this._renderData();
+  }
+
+  /* ---------- categorie ---------- */
+
+  _setCats(list) {
+    this._ud.categories = list.filter((c) => clcNorm(c) !== clcNorm(CLC_OTHER)).concat([CLC_OTHER]);
+    this._saveUserData();
+  }
+
+  _addCat(name, select) {
+    const n = clcCatName(name);
+    if (!n) return false;
+    const base = this._baseCats();
+    const existing = base.find((c) => clcNorm(c) === clcNorm(n));
+    if (existing) {
+      this._showToast('La categoria «' + existing + '» esiste già');
+    } else {
+      this._setCats(base.slice(0, -1).concat([n]));
+    }
+    this._renderCatSelect(select ? (existing || n) : undefined);
+    this._renderData();
+    if (this._manageOpen) this._renderManage();
+    return true;
+  }
+
+  // Riassegna le voci di tutte le liste da una categoria a un'altra
+  _reassign(from, to) {
+    const base = this._baseCats();
+    Object.keys(this._ud.itemCats).forEach((k) => {
+      if (clcNorm(this._ud.itemCats[k]) === clcNorm(from)) { if (to === CLC_OTHER) delete this._ud.itemCats[k]; else this._ud.itemCats[k] = to; }
+    });
+    this._entityIds().forEach((eid) => {
+      if (!this._supportsDesc(eid)) return;
+      this._mapItems(eid, base).forEach((i) => {
+        if (clcNorm(i.cat) !== clcNorm(from)) return;
+        const description = clcBuildDesc(to, i.rest);
+        this._items[eid] = (this._items[eid] || []).map((x) => (x.uid === i.uid ? Object.assign({}, x, { description }) : x));
+        this._hass.callService('todo', 'update_item', { item: i.uid, description }, { entity_id: eid }).catch(() => {});
+      });
+    });
+  }
+
+  _catAction(action, ci) {
+    const cats = this._cats(this._activeItems());
+    const name = cats[ci];
+    if (name == null || name === CLC_OTHER) return;
+    const base = this._baseCats().slice(0, -1);
+    if (!base.includes(name)) base.push(name); // categoria trovata solo sulle voci
+    const idx = base.indexOf(name);
+    if (action === 'up' && idx > 0) { base.splice(idx, 1); base.splice(idx - 1, 0, name); this._setCats(base); }
+    if (action === 'down' && idx < base.length - 1) { base.splice(idx, 1); base.splice(idx + 1, 0, name); this._setCats(base); }
+    if (action === 'edit') { this._editCat = ci; this._confirmDel = -1; }
+    if (action === 'del') {
+      if (this._confirmDel !== ci) { this._confirmDel = ci; this._renderManage(); return; }
+      base.splice(idx, 1);
+      this._reassign(name, CLC_OTHER);
+      this._setCats(base);
+      this._confirmDel = -1;
+      this._showToast('Categoria «' + name + '» eliminata: le sue voci sono in ' + CLC_OTHER);
+    }
+    if (action === 'save') {
+      const inp = this.shadowRoot.getElementById('ren');
+      const nn = clcCatName(inp ? inp.value : '');
+      if (nn && nn !== name) {
+        if (base.some((c) => c !== name && clcNorm(c) === clcNorm(nn)) || clcNorm(nn) === clcNorm(CLC_OTHER)) {
+          this._showToast('La categoria «' + nn + '» esiste già');
+          return;
+        }
+        base[idx] = nn;
+        this._reassign(name, nn);
+        if (this._collapsed[name] != null) { this._collapsed[nn] = this._collapsed[name]; delete this._collapsed[name]; this._saveUi(); }
+        this._setCats(base);
+      }
+      this._editCat = -1;
+    }
+    this._renderCatSelect();
+    this._renderManage();
+    this._renderData();
+    if (action === 'edit') {
+      const r = this.shadowRoot.getElementById('ren');
+      if (r) { r.focus(); r.select(); }
+    }
+  }
+
+  /* ---------- interfaccia ---------- */
+
+  _build() {
+    this._built = true;
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML = `
+      <style>${CLC_STYLE}</style>
+      <ha-card>
+        <div class="wrap">
+          <div class="head">
+            <div class="ic">${CLC_ICONS.cart}</div>
+            <div style="flex:1;min-width:0">
+              <div class="title" id="title"></div>
+              <div class="sub" id="summary"></div>
+            </div>
+          </div>
+          <div class="tabs" id="tabs" role="tablist" aria-label="Scegli la lista"></div>
+          <div class="addrow">
+            <label for="inp" class="sr">Cosa ti serve?</label>
+            <input id="inp" type="text" placeholder="Cosa ti serve?" autocomplete="off" enterkeyhint="done">
+            <button class="btn" data-action="add" type="button">${CLC_ICONS.plus}Aggiungi</button>
+          </div>
+          <div class="opts">
+            <label for="cat">Categoria</label>
+            <select id="cat" data-action="cat-select"></select>
+            <div class="seg" role="group" aria-label="Ordina">
+              <button type="button" data-action="sort" data-sort="cat" id="sortCat">Categorie</button>
+              <button type="button" data-action="sort" data-sort="az" id="sortAz">A–Z</button>
+            </div>
+          </div>
+          <div class="panel" id="newcat" hidden>
+            <label for="newcatInp" class="msg">Nome della nuova categoria</label>
+            <div class="addcat">
+              <input id="newcatInp" class="small" type="text" placeholder="Es. Elettronica" autocomplete="off">
+              <button class="btn small" type="button" data-action="newcat-save">Crea</button>
+            </div>
+            <div class="actions"><button class="btn small ghost" type="button" data-action="newcat-cancel">Annulla</button></div>
+          </div>
+          <div id="pending"></div>
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+          <div class="list" id="list"></div>
+          <div class="foot">
+            <div class="prog"><div id="prog" style="width:0%"></div></div>
+            <div class="line">
+              <span id="progress"></span>
+              <span class="r">
+                <button class="link" type="button" data-action="manage">${CLC_ICONS.tags}Categorie</button>
+                <button class="link" type="button" data-action="clear">Rimuovi spuntati</button>
+              </span>
+            </div>
+          </div>
+          <div id="manage"></div>
+        </div>
+      </ha-card>`;
+    root.addEventListener('click', (e) => this._onClick(e));
+    root.addEventListener('change', (e) => this._onChange(e));
+    root.addEventListener('keydown', (e) => this._onKey(e));
+    root.getElementById('inp').addEventListener('input', () => {
+      if (this._pending) { this._pending = null; this._renderPending(); }
+    });
+  }
+
+  _onKey(e) {
+    const t = e.composedPath()[0];
+    if (!t || t.tagName !== 'INPUT') return;
+    e.stopPropagation();
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (t.id === 'inp') this._add(false);
+    else if (t.id === 'newcatInp') this._saveNewCat();
+    else if (t.id === 'mnew') this._addCatFromManage();
+    else if (t.id === 'ren') this._catAction('save', this._editCat);
+  }
+
+  _onChange(e) {
+    const t = e.composedPath()[0];
+    if (!t || !t.dataset) return;
+    if (t.dataset.action === 'cat-select' && t.value === '__new') {
+      t.value = this._lastCatSel || '__auto';
+      const box = this.shadowRoot.getElementById('newcat');
+      box.hidden = false;
+      const inp = this.shadowRoot.getElementById('newcatInp');
+      inp.value = '';
+      inp.focus();
+    } else if (t.dataset.action === 'cat-select') {
+      this._lastCatSel = t.value;
+    } else if (t.dataset.action === 'move') {
+      const item = this._rows[Number(t.dataset.i)];
+      if (item) this._move(item, t.value);
+    }
+  }
+
+  _onClick(e) {
+    const btn = e.composedPath().find((n) => n.dataset && n.dataset.action && n.tagName === 'BUTTON');
+    if (!btn) return;
+    const a = btn.dataset.action;
+    const i = btn.dataset.i != null ? Number(btn.dataset.i) : -1;
+    const item = i >= 0 ? this._rows[i] : null;
+    switch (a) {
+      case 'add': this._add(false); break;
+      case 'add-force': this._add(true); break;
+      case 'pick': if (item) this._reuse(item); break;
+      case 'cancel-pending': this._pending = null; this._renderPending(); break;
+      case 'toggle': if (item) this._toggle(item); break;
+      case 'remove': if (item) this._remove(item); break;
+      case 'tab':
+        this._active = btn.dataset.eid; this._pending = null; this._toast = ''; this._flashKey = null;
+        this._renderAll(); break;
+      case 'sort': this._sort = btn.dataset.sort; this._saveUi(); this._renderData(); break;
+      case 'group': {
+        const c = this._catsCache[Number(btn.dataset.ci)];
+        if (c != null) { this._collapsed[c] = !this._collapsed[c]; this._saveUi(); this._renderList(); }
+        break;
+      }
+      case 'cart': this._cartOpen = !this._cartOpen; this._renderList(); break;
+      case 'fold-all': {
+        const visible = this._visibleCats || [];
+        const allClosed = visible.length > 0 && visible.every((c) => this._collapsed[c]);
+        visible.forEach((c) => { this._collapsed[c] = !allClosed; });
+        this._saveUi(); this._renderList();
+        break;
+      }
+      case 'clear': this._clearDone(); break;
+      case 'manage': this._manageOpen = !this._manageOpen; this._editCat = -1; this._confirmDel = -1; this._renderManage(); break;
+      case 'newcat-save': this._saveNewCat(); break;
+      case 'newcat-cancel': this.shadowRoot.getElementById('newcat').hidden = true; break;
+      case 'cat-up': this._catAction('up', Number(btn.dataset.ci)); break;
+      case 'cat-down': this._catAction('down', Number(btn.dataset.ci)); break;
+      case 'cat-edit': this._catAction('edit', Number(btn.dataset.ci)); break;
+      case 'cat-save': this._catAction('save', Number(btn.dataset.ci)); break;
+      case 'cat-cancel': this._editCat = -1; this._renderManage(); break;
+      case 'cat-del': this._catAction('del', Number(btn.dataset.ci)); break;
+      case 'cat-add': this._addCatFromManage(); break;
+      default: break;
+    }
+  }
+
+  _saveNewCat() {
+    const inp = this.shadowRoot.getElementById('newcatInp');
+    if (this._addCat(inp.value, true)) {
+      this.shadowRoot.getElementById('newcat').hidden = true;
+      this.shadowRoot.getElementById('inp').focus();
+    }
+  }
+
+  _addCatFromManage() {
+    const inp = this.shadowRoot.getElementById('mnew');
+    if (inp && this._addCat(inp.value, false)) {
+      const again = this.shadowRoot.getElementById('mnew');
+      if (again) { again.value = ''; again.focus(); }
+    }
+  }
+
+  _renderAll() {
+    if (!this._built || !this._config) return;
+    this.shadowRoot.getElementById('title').textContent = this._config.title;
+    this._renderTabs();
+    this._renderCatSelect();
+    this._renderPending();
+    this._renderToast();
+    this._renderData();
+    this._renderManage();
+  }
+
+  _renderData() {
+    this._renderTabs();
+    this._renderList();
+    this._renderFooter();
+  }
+
+  _renderTabs() {
+    if (!this._built || !this._hass) return;
+    const ids = this._entityIds();
+    const el = this.shadowRoot.getElementById('tabs');
+    el.hidden = ids.length < 2;
+    el.innerHTML = ids.map((eid) => {
+      const left = (this._items[eid] || []).filter((i) => i.status !== 'completed').length;
+      return `<button type="button" class="tab" role="tab" data-action="tab" data-eid="${clcEsc(eid)}" aria-selected="${eid === this._active}">${clcEsc(this._entityName(eid))}<span class="n">${left}</span></button>`;
+    }).join('');
+  }
+
+  _renderCatSelect(value) {
+    if (!this._built) return;
+    const sel = this.shadowRoot.getElementById('cat');
+    const cur = value || sel.value || this._lastCatSel || '__auto';
+    const cats = this._cats(this._activeItems());
+    sel.innerHTML = '<option value="__auto">Automatica</option>'
+      + cats.map((c) => `<option value="${clcEsc(c)}">${clcEsc(c)}</option>`).join('')
+      + '<option value="__new">+ Nuova categoria…</option>';
+    sel.value = (cur === '__auto' || cats.includes(cur)) ? cur : '__auto';
+    this._lastCatSel = sel.value;
+  }
+
+  _renderPending() {
+    if (!this._built) return;
+    const el = this.shadowRoot.getElementById('pending');
+    if (!this._pending) { el.innerHTML = ''; return; }
+    const items = this._activeItems().filter((i) => this._pending.uids.includes(i.uid));
+    if (!items.length) { this._pending = null; el.innerHTML = ''; return; }
+    // le voci proposte usano lo stesso indice di _rows
+    const picks = items.map((i) => {
+      const idx = this._rowIndex(i);
+      return `<button type="button" class="pick" data-action="pick" data-i="${idx}"><span>${clcEsc(i.name)}</span><span>${i.done ? 'spuntato · rimetti' : 'già da prendere'}</span></button>`;
+    }).join('');
+    const n = clcEsc(this._pending.name);
+    el.innerHTML = `<div class="panel" role="group" aria-label="Voci simili già in lista">
+      <div class="msg">Hai già in lista qualcosa di simile a <strong>«${n}»</strong>. Scegli una voce esistente o aggiungine una nuova:</div>
+      ${picks}
+      <div class="actions">
+        <button type="button" class="btn small ghost" data-action="cancel-pending">Annulla</button>
+        <button type="button" class="btn small" data-action="add-force">Aggiungi solo «${n}»</button>
+      </div></div>`;
+  }
+
+  _rowIndex(item) {
+    let idx = this._rows.findIndex((r) => r.uid === item.uid);
+    if (idx < 0) { this._rows.push(item); idx = this._rows.length - 1; }
+    return idx;
+  }
+
+  _renderToast() {
+    if (!this._built) return;
+    const el = this.shadowRoot.getElementById('toast');
+    el.innerHTML = this._toast ? CLC_ICONS.info + '<span>' + clcEsc(this._toast) + '</span>' : '';
+  }
+
+  _row(item, showCat, cats) {
+    const idx = this._rowIndex(item);
+    const flash = this._flashKey && clcNorm(item.name) === this._flashKey;
+    const opts = cats.map((c) => `<option value="${clcEsc(c)}"${c === item.cat ? ' selected' : ''}>${clcEsc(c)}</option>`).join('');
+    return `<div class="row${flash ? ' flash' : ''}">
+      <button type="button" class="chk" data-action="toggle" data-i="${idx}" aria-pressed="${item.done}">
+        <span class="box">${CLC_ICONS.check}</span>
+        <span class="name">${clcEsc(item.name)}</span>
+        ${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}
+      </button>
+      <span class="ibtn" title="Sposta in un'altra categoria">${CLC_ICONS.folder}<select data-action="move" data-i="${idx}" aria-label="Sposta ${clcEsc(item.name)} in un'altra categoria">${opts}</select></span>
+      <button type="button" class="ibtn" data-action="remove" data-i="${idx}" aria-label="Rimuovi ${clcEsc(item.name)}">${CLC_ICONS.x}</button>
+    </div>`;
+  }
+
+  _renderList() {
+    if (!this._built) return;
+    const el = this.shadowRoot.getElementById('list');
+    const sortCat = this.shadowRoot.getElementById('sortCat');
+    const sortAz = this.shadowRoot.getElementById('sortAz');
+    sortCat.setAttribute('aria-pressed', String(this._sort === 'cat'));
+    sortAz.setAttribute('aria-pressed', String(this._sort === 'az'));
+    if (!this._hass) return;
+    if (!this._active) {
+      el.innerHTML = '<div class="empty">Nessuna lista To-do trovata. Aggiungi l\'integrazione «Lista delle cose da fare locale» e crea una lista.</div>';
+      return;
+    }
+    if (this._error) { el.innerHTML = `<div class="err">${clcEsc(this._error)}</div>`; return; }
+    this._rows = [];
+    const items = this._activeItems().sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    const cats = this._cats(items);
+    this._catsCache = cats;
+    const todo = items.filter((i) => !i.done);
+    const cart = items.filter((i) => i.done);
+    let html = '';
+    this._visibleCats = [];
+    if (!items.length) {
+      html = '<div class="empty">Lista vuota: scrivi qualcosa e premi Aggiungi.</div>';
+    } else if (!todo.length) {
+      html = '<div class="empty">Hai preso tutto quello che serviva.</div>';
+    }
+    if (this._sort === 'cat') {
+      const groups = cats.map((c, ci) => ({ c, ci, items: todo.filter((i) => i.cat === c) })).filter((g) => g.items.length);
+      this._visibleCats = groups.map((g) => g.c);
+      if (groups.length) {
+        const allClosed = groups.every((g) => this._collapsed[g.c]);
+        html += `<div class="bar"><span>Da prendere: ${todo.length}</span><button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button></div>`;
+      }
+      groups.forEach((g) => {
+        const open = !this._collapsed[g.c];
+        html += `<div class="group"><button type="button" class="ghead" data-action="group" data-ci="${g.ci}" aria-expanded="${open}">${CLC_ICONS.chevron}<span class="gn">${clcEsc(g.c)}</span><span class="badge">${g.items.length}</span></button>`;
+        if (open) html += g.items.map((i) => this._row(i, false, cats)).join('');
+        html += '</div>';
+      });
+    } else if (todo.length) {
+      html += '<div class="group">' + todo.map((i) => this._row(i, true, cats)).join('') + '</div>';
+    }
+    if (cart.length) {
+      html += `<div class="group cart"><button type="button" class="ghead" data-action="cart" aria-expanded="${this._cartOpen}">${CLC_ICONS.chevron}<span class="gn">Nel carrello</span><span class="badge">${cart.length}</span></button>`;
+      if (this._cartOpen) html += cart.map((i) => this._row(i, true, cats)).join('');
+      html += '</div>';
+    }
+    el.innerHTML = html;
+    if (this._pending) this._renderPending();
+  }
+
+  _renderFooter() {
+    if (!this._built) return;
+    const items = this._activeItems();
+    const done = items.filter((i) => i.done).length;
+    const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    this.shadowRoot.getElementById('prog').style.width = pct + '%';
+    this.shadowRoot.getElementById('progress').textContent = done + ' di ' + items.length + ' nel carrello';
+    this.shadowRoot.getElementById('summary').textContent = 'Ancora da prendere: ' + (items.length - done);
+  }
+
+  _renderManage() {
+    if (!this._built) return;
+    const el = this.shadowRoot.getElementById('manage');
+    if (!this._manageOpen) { el.innerHTML = ''; return; }
+    const cats = this._cats(this._activeItems());
+    const last = cats.length - 2;
+    const rows = cats.map((c, ci) => {
+      if (c === CLC_OTHER) return `<div class="mrow"><span class="mn">${clcEsc(c)}</span><span class="fixed">sempre in fondo</span></div>`;
+      if (ci === this._editCat) {
+        return `<div class="mrow"><label for="ren" class="sr">Nuovo nome per ${clcEsc(c)}</label><input id="ren" class="small" type="text" value="${clcEsc(c)}" autocomplete="off">
+          <button type="button" class="btn small" data-action="cat-save" data-ci="${ci}">Salva</button>
+          <button type="button" class="btn small ghost" data-action="cat-cancel">Annulla</button></div>`;
+      }
+      const del = this._confirmDel === ci
+        ? `<button type="button" class="ibtn danger" data-action="cat-del" data-ci="${ci}">Elimina?</button>`
+        : `<button type="button" class="ibtn" data-action="cat-del" data-ci="${ci}" aria-label="Elimina ${clcEsc(c)}">${CLC_ICONS.x}</button>`;
+      return `<div class="mrow"><span class="mn">${clcEsc(c)}</span>
+        <button type="button" class="ibtn" data-action="cat-up" data-ci="${ci}" aria-label="Sposta su ${clcEsc(c)}"${ci === 0 ? ' disabled' : ''}>${CLC_ICONS.up}</button>
+        <button type="button" class="ibtn" data-action="cat-down" data-ci="${ci}" aria-label="Sposta giù ${clcEsc(c)}"${ci === last ? ' disabled' : ''}>${CLC_ICONS.down}</button>
+        <button type="button" class="ibtn" data-action="cat-edit" data-ci="${ci}" aria-label="Rinomina ${clcEsc(c)}">${CLC_ICONS.edit}</button>
+        ${del}</div>`;
+    }).join('');
+    el.innerHTML = `<div class="panel">
+      <div class="mhead"><span>Categorie</span><button type="button" class="btn small ghost" data-action="manage">Chiudi</button></div>
+      <div>${rows}</div>
+      <div class="addcat"><label for="mnew" class="sr">Nuova categoria</label><input id="mnew" class="small" type="text" placeholder="Nuova categoria" autocomplete="off">
+        <button type="button" class="btn small" data-action="cat-add">${CLC_ICONS.plus}Aggiungi</button></div>
+      <div class="sub">L'ordine delle categorie è quello in cui le vedi nella lista: mettile nell'ordine dei reparti del tuo supermercato.</div>
+    </div>`;
+  }
+}
+
+if (!customElements.get('custom-list-card')) {
+  customElements.define('custom-list-card', CustomListCard);
+}
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === 'custom-list-card')) {
+  window.customCards.push({
+    type: 'custom-list-card',
+    name: 'Custom List Card',
+    description: 'Lista della spesa con categorie personalizzabili, controllo dei doppioni e sezione «Nel carrello».',
+    preview: false,
+  });
+}
+
+console.info('%c CUSTOM-LIST-CARD %c v' + CLC_VERSION + ' ', 'color:#fff;background:#0277bd;font-weight:700', 'color:#0277bd;background:#fff');
