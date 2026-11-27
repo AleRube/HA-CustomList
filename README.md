@@ -13,6 +13,7 @@ Card per Home Assistant per la lista della spesa (e qualsiasi altra lista), cost
 - Categorie **comprimibili** una per una o tutte insieme con «Comprimi tutto».
 - Ordinamento **per categorie** o **alfabetico (A–Z)**.
 - Più liste nella stessa card (Spesa, Ferramenta, Farmacia…), con il numero di cose ancora da prendere.
+- **Liste condivise o private**: chi crea una lista sceglie se la vedono e la modificano tutti gli utenti di casa, oppure se la vede solo lui.
 - Segue il tema di Home Assistant (chiaro e scuro).
 
 ## Requisiti
@@ -36,7 +37,32 @@ Per creare una lista: *Impostazioni → Dispositivi e servizi → Aggiungi integ
 2. *Impostazioni → Dashboard → menu ⋮ → Risorse → Aggiungi risorsa*: URL `/local/ha-custom-list.js`, tipo **Modulo JavaScript**.
 3. Ricarica la pagina del browser.
 
+## Liste condivise e private
+
+Con **+ Lista** crei una nuova lista e scegli come farla:
+
+<img src="docs/liste.png" alt="Liste condivise e lista privata con il lucchetto" width="420">
+
+| | Condivisa | Privata |
+|---|---|---|
+| Chi la vede e la modifica | Tutti gli utenti di Home Assistant | Solo l'utente che l'ha creata |
+| Dove viene salvata | Come lista To-do (integrazione *Lista delle cose da fare locale*) | Nel profilo Home Assistant dell'utente |
+| Chi può crearla | Solo un amministratore | Qualsiasi utente |
+| Visibile anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali | Sì | No, solo in questa card |
+
+- Le liste private hanno il lucchetto accanto al nome. Dal pulsante **Lista** in fondo alla card le rinomini o le elimini.
+- Le liste condivise si eliminano da *Impostazioni → Dispositivi e servizi → Lista delle cose da fare locale*.
+- Gli altri utenti non vedono le liste private né nella card né tramite l'interfaccia di Home Assistant. Restano comunque salvate nei file di configurazione sul server, quindi chi ha accesso a quei file (per esempio con l'add-on File editor o Samba) può leggerle.
+- Per vedere subito nella card le nuove liste condivise create con **+ Lista**, non impostare `entities` (la card mostra allora tutte le liste To-do).
+
 ## Configurazione
+
+```yaml
+type: custom:custom-list-card
+title: Liste
+```
+
+Oppure, per mostrare solo alcune liste condivise:
 
 ```yaml
 type: custom:custom-list-card
@@ -45,13 +71,12 @@ entities:
   - todo.spesa
   - entity: todo.ferramenta
     name: Ferramenta
-  - todo.farmacia
 ```
 
 | Opzione | Descrizione |
 |---|---|
 | `title` | Titolo della card (predefinito «Liste»). |
-| `entities` | Le liste da mostrare. Se manca, la card mostra tutte le entità `todo.*`. Ogni voce può essere l'id dell'entità o un oggetto con `entity` e `name`. |
+| `entities` | Le liste condivise da mostrare. Se manca, la card mostra tutte le entità `todo.*` (consigliato). Ogni voce può essere l'id dell'entità o un oggetto con `entity` e `name`. Le liste private dell'utente si vedono sempre. |
 | `categories` | Facoltativo: elenco iniziale delle categorie, al posto di quelle predefinite. Dopo la prima modifica dalla card vale l'elenco salvato. |
 
 Esempio con categorie iniziali:
@@ -77,7 +102,8 @@ categories:
 
 ## Dove vengono salvati i dati
 
-- **Voci e spunte**: nell'entità To-do di Home Assistant. Le vedi anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali.
+- **Voci e spunte delle liste condivise**: nell'entità To-do di Home Assistant. Le vedi anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali.
+- **Liste private**: nel profilo dell'utente che le ha create (dati utente del frontend di Home Assistant), sincronizzate su tutti i suoi dispositivi.
 - **Categoria di ogni voce**: nella descrizione della voce, come `[cat:Nome categoria]` (solo con le liste che supportano la descrizione, come *Lista delle cose da fare locale*). Con le altre liste la categoria viene ricordata nelle impostazioni dell'utente.
 - **Elenco e ordine delle categorie**: nelle impostazioni dell'utente Home Assistant (le ritrovi su ogni dispositivo con lo stesso utente). Un altro utente vede comunque le categorie usate dalle voci.
 - **Categorie compresse e ordinamento scelto**: nel browser o nell'app del dispositivo.
