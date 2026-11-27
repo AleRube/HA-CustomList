@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.2.0';
+const CLC_VERSION = '0.3.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -278,10 +278,12 @@ class CustomListCard extends HTMLElement {
     if (key === this._entityKey) return;
     this._entityKey = key;
     this._unsubscribeAll();
-    if (this._selectAfter) {
+    if (this._selectAfterId && ids.includes(this._selectAfterId)) {
+      this._active = this._selectAfterId; this._selectAfterId = null; this._selectAfter = null;
+    } else if (this._selectAfter) {
       const n = clcNorm(this._selectAfter);
       const found = ids.find((eid) => clcNorm(this._entityName(eid)) === n);
-      if (found) { this._active = found; this._selectAfter = null; }
+      if (found) { this._active = found; this._selectAfter = null; this._selectAfterId = null; }
     }
     const all = this._listIds();
     if (!all.includes(this._active)) this._active = all[0] || null;
@@ -803,16 +805,24 @@ class CustomListCard extends HTMLElement {
 
   _isAdmin() { return !!(this._hass && this._hass.user && this._hass.user.is_admin); }
 
+  // con l'integrazione Custom List chiunque può creare liste condivise
+  _hasCreateService() {
+    const s = this._hass && this._hass.services && this._hass.services.custom_list;
+    return !!(s && s.create_list);
+  }
+
+  _canCreateShared() { return this._hasCreateService() || this._isAdmin(); }
+
   _openNewList() {
     const box = this.shadowRoot.getElementById('newlist');
     box.hidden = false;
-    const admin = this._isAdmin();
+    const can = this._canCreateShared();
     const shared = this.shadowRoot.getElementById('visShared');
-    shared.disabled = !admin;
-    this.shadowRoot.getElementById('optShared').classList.toggle('off', !admin);
-    (admin ? shared : this.shadowRoot.getElementById('visPrivate')).checked = true;
-    this.shadowRoot.getElementById('newlistNote').textContent = admin ? ''
-      : 'Le liste condivise le può creare solo un amministratore di Home Assistant. Tu puoi creare liste private.';
+    shared.disabled = !can;
+    this.shadowRoot.getElementById('optShared').classList.toggle('off', !can);
+    (can ? shared : this.shadowRoot.getElementById('visPrivate')).checked = true;
+    this.shadowRoot.getElementById('newlistNote').textContent = can ? ''
+      : 'Per creare liste condivise serve l\'integrazione Custom List: chiedi a un amministratore di aggiungerla. Intanto puoi creare liste private.';
     const inp = this.shadowRoot.getElementById('newlistInp');
     inp.value = '';
     inp.focus();
@@ -839,15 +849,23 @@ class CustomListCard extends HTMLElement {
       this._showToast('Lista privata «' + name + '» creata: la vedi solo tu');
       return;
     }
-    if (!this._isAdmin()) return;
+    if (!this._canCreateShared()) return;
     const btn = root.getElementById('newlistSave');
     btn.disabled = true;
     note.textContent = 'Creo la lista…';
     try {
-      const flow = await this._hass.callApi('POST', 'config/config_entries/flow', { handler: 'local_todo', show_advanced_options: false });
-      const res = await this._hass.callApi('POST', 'config/config_entries/flow/' + flow.flow_id, { todo_list_name: name });
-      if (res.type === 'abort') throw new Error(res.reason === 'already_configured' ? 'esiste già una lista con questo nome' : res.reason);
-      if (res.type !== 'create_entry') throw new Error('creazione non completata');
+      if (this._hasCreateService()) {
+        const r = await this._hass.callWS({
+          type: 'call_service', domain: 'custom_list', service: 'create_list',
+          service_data: { name }, return_response: true,
+        });
+        this._selectAfterId = r && r.response ? r.response.entity_id : null;
+      } else {
+        const flow = await this._hass.callApi('POST', 'config/config_entries/flow', { handler: 'local_todo', show_advanced_options: false });
+        const res = await this._hass.callApi('POST', 'config/config_entries/flow/' + flow.flow_id, { todo_list_name: name });
+        if (res.type === 'abort') throw new Error(res.reason === 'already_configured' ? 'esiste già una lista con questo nome' : res.reason);
+        if (res.type !== 'create_entry') throw new Error('creazione non completata');
+      }
       root.getElementById('newlist').hidden = true;
       note.textContent = '';
       if (this._config.entities.length) {

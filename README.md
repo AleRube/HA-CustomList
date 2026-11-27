@@ -19,23 +19,26 @@ Card per Home Assistant per la lista della spesa (e qualsiasi altra lista), cost
 ## Requisiti
 
 - Home Assistant 2024.6 o successivo.
-- Almeno un'entità `todo.*`. Consigliata l'integrazione **Lista delle cose da fare locale** (*Local To-do*): salva anche la categoria di ogni voce, così la vedono tutti i dispositivi e tutti gli utenti.
-
-Per creare una lista: *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Lista delle cose da fare locale* e dai un nome (es. «Spesa»). Ripeti per ogni lista che vuoi.
+- L'integrazione **Lista delle cose da fare locale** (*Local To-do*), già inclusa in Home Assistant: è quella che usa la card per le liste condivise. Non serve configurarla prima: le liste si creano dalla card.
 
 ## Installazione
+
+Il repository contiene un'integrazione, **Custom List**, che porta con sé la card. L'integrazione serve a due cose: carica la card in tutte le dashboard (niente risorse da aggiungere a mano) e permette a **tutti gli utenti**, non solo agli amministratori, di creare liste condivise.
 
 ### Con HACS
 
 1. HACS → menu ⋮ in alto a destra → **Repository personalizzati**.
-2. Repository: `https://github.com/AleRube/HA-CustomList`, tipo **Dashboard**.
-3. Cerca **Custom List Card**, installala e ricarica la pagina del browser.
+2. Repository: `https://github.com/AleRube/HA-CustomList`, tipo **Integrazione**.
+3. Cerca **Custom List**, scaricala e **riavvia Home Assistant**.
+4. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Custom List* (va fatto una volta sola, da un amministratore).
+5. Ricarica la pagina del browser e aggiungi la card alla dashboard.
+
+> Se avevi già installato la card da HACS come **Dashboard** (versioni 0.1 e 0.2), rimuovila da HACS e togli la risorsa `ha-custom-list.js` da *Impostazioni → Dashboard → Risorse*: adesso la carica l'integrazione.
 
 ### A mano
 
-1. Copia `dist/ha-custom-list.js` in `config/www/`.
-2. *Impostazioni → Dashboard → menu ⋮ → Risorse → Aggiungi risorsa*: URL `/local/ha-custom-list.js`, tipo **Modulo JavaScript**.
-3. Ricarica la pagina del browser.
+1. Copia la cartella `custom_components/custom_list` in `config/custom_components/`.
+2. Riavvia Home Assistant e aggiungi l'integrazione **Custom List** come al punto 4.
 
 ## Liste condivise e private
 
@@ -47,11 +50,12 @@ Con **+ Lista** crei una nuova lista e scegli come farla:
 |---|---|---|
 | Chi la vede e la modifica | Tutti gli utenti di Home Assistant | Solo l'utente che l'ha creata |
 | Dove viene salvata | Come lista To-do (integrazione *Lista delle cose da fare locale*) | Nel profilo Home Assistant dell'utente |
-| Chi può crearla | Solo un amministratore | Qualsiasi utente |
+| Chi può crearla | Qualsiasi utente | Qualsiasi utente |
 | Visibile anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali | Sì | No, solo in questa card |
 
 - Le liste private hanno il lucchetto accanto al nome. Dal pulsante **Lista** in fondo alla card le rinomini o le elimini.
-- Le liste condivise si eliminano da *Impostazioni → Dispositivi e servizi → Lista delle cose da fare locale*.
+- Le liste condivise si eliminano da *Impostazioni → Dispositivi e servizi → Lista delle cose da fare locale* (serve un amministratore).
+- Le liste condivise si possono creare anche da automazioni e script con il servizio `custom_list.create_list` (campo `name`).
 - Gli altri utenti non vedono le liste private né nella card né tramite l'interfaccia di Home Assistant. Restano comunque salvate nei file di configurazione sul server, quindi chi ha accesso a quei file (per esempio con l'add-on File editor o Samba) può leggerle.
 - Per vedere subito nella card le nuove liste condivise create con **+ Lista**, non impostare `entities` (la card mostra allora tutte le liste To-do).
 
@@ -107,3 +111,12 @@ categories:
 - **Categoria di ogni voce**: nella descrizione della voce, come `[cat:Nome categoria]` (solo con le liste che supportano la descrizione, come *Lista delle cose da fare locale*). Con le altre liste la categoria viene ricordata nelle impostazioni dell'utente.
 - **Elenco e ordine delle categorie**: nelle impostazioni dell'utente Home Assistant (le ritrovi su ogni dispositivo con lo stesso utente). Un altro utente vede comunque le categorie usate dalle voci.
 - **Categorie compresse e ordinamento scelto**: nel browser o nell'app del dispositivo.
+
+## Sviluppo
+
+I test dell'integrazione girano con un Home Assistant di prova:
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```

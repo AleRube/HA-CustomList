@@ -1,0 +1,7 @@
+create_list:
+  fields:
+    name:
+      required: true
+      example: Spesa
+      selector:
+        text:

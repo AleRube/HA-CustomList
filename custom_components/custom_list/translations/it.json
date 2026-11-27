@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Custom List",
+        "description": "Aggiunge la card Custom List alle dashboard e permette a tutti gli utenti di creare liste condivise."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Custom List è già configurata."
+    }
+  },
+  "services": {
+    "create_list": {
+      "name": "Crea lista condivisa",
+      "description": "Crea una nuova lista condivisa (Lista delle cose da fare locale). Può essere usato da tutti gli utenti.",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Nome della nuova lista."
+        }
+      }
+    }
+  }
+}

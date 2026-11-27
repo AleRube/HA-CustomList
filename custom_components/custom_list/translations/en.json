@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Custom List",
+        "description": "Adds the Custom List card to your dashboards and lets every user create shared lists."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Custom List is already configured."
+    }
+  },
+  "services": {
+    "create_list": {
+      "name": "Create shared list",
+      "description": "Creates a new shared list (Local To-do). Can be used by every user.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the new list."
+        }
+      }
+    }
+  }
+}
