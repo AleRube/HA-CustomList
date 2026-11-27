@@ -1,5 +1,7 @@
 # Custom List Card
 
+<img src="custom_components/custom_list/brand/icon.png" alt="" width="96">
+
 Card per Home Assistant per la lista della spesa (e qualsiasi altra lista), costruita sulle entità **To-do** di Home Assistant.
 
 <img src="docs/screenshot.png" alt="Custom List Card con le voci simili proposte" width="420">
@@ -39,6 +41,8 @@ Il repository contiene un'integrazione, **Custom List**, che porta con sé la ca
 
 1. Copia la cartella `custom_components/custom_list` in `config/custom_components/`.
 2. Riavvia Home Assistant e aggiungi l'integrazione **Custom List** come al punto 4.
+
+L'icona dell'integrazione compare in *Dispositivi e servizi* e in HACS da Home Assistant 2026.3 in poi.
 
 ## Liste condivise e private
 
