@@ -217,6 +217,9 @@ class CustomListCard extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (!this._built) this._build();
+    // menu a tendina e campi nativi seguono il tema chiaro/scuro di Home Assistant
+    const dark = !!(hass.themes && hass.themes.darkMode);
+    if (this._dark !== dark) { this._dark = dark; this.style.colorScheme = dark ? 'dark' : 'light'; }
     if (first) this._loadUserData();
     if (!this._privSub) this._subscribePrivate();
     this._syncEntities();

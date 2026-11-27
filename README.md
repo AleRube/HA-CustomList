@@ -16,7 +16,9 @@ Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film
 - Ordinamento **per categorie** o **alfabetico (A–Z)**.
 - Più liste nella stessa card (Spesa, Invitati, Materiali, Film…), con il numero di voci ancora da spuntare.
 - **Liste condivise o private**: chi crea una lista sceglie se la vedono e la modificano tutti gli utenti di casa, oppure se la vede solo lui.
-- Segue il tema di Home Assistant (chiaro e scuro).
+- Segue il tema di Home Assistant: chiaro, scuro o il tema che usi tu, anche nei menu a tendina.
+
+<img src="docs/temi.png" alt="La card con il tema chiaro e con il tema scuro di Home Assistant" width="640">
 
 ## Requisiti
 
