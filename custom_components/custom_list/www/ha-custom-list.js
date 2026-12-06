@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.10.0';
+const CLC_VERSION = '0.11.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -156,7 +156,7 @@ select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radi
 @container (min-width: 470px) { .btn.add { width: auto; padding: 0 18px; } .btn.add .lbl { display: inline; } }
 .qty { flex: none; min-width: 36px; max-width: 110px; height: 30px; padding: 0 10px; border: 0; border-radius: 15px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.done .qty { color: var(--secondary-text-color); }
-.chk { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.chk, .nm { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .row.editing { background: var(--secondary-background-color); padding: 10px; margin: 4px 0; }
 .editbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .editbox > input { flex: none; }
@@ -199,13 +199,14 @@ select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radi
 .group.cart .ghead .badge { background: var(--card-background-color, #fff); }
 .row { display: flex; align-items: center; border-radius: 10px; transition: background 0.4s; }
 .row.flash { background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.16); }
-.chk { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 10px; border: 0; background: none; text-align: left; }
+.chk { flex: none; width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; border-radius: 10px; }
+.nm { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; padding-right: 6px; }
 .box { width: 22px; height: 22px; box-sizing: border-box; flex: none; border-radius: 6px; border: 2px solid var(--secondary-text-color); display: flex; align-items: center; justify-content: center; color: var(--text-primary-color, #fff); }
 .box svg { width: 14px; height: 14px; opacity: 0; }
 .chk[aria-pressed="true"] .box { background: var(--primary-color); border-color: var(--primary-color); }
 .chk[aria-pressed="true"] .box svg { opacity: 1; }
 .name { flex: 1; min-width: 0; font-size: 16px; color: var(--primary-text-color); overflow-wrap: anywhere; }
-.chk[aria-pressed="true"] .name { color: var(--secondary-text-color); text-decoration: line-through; text-decoration-thickness: 2px; }
+.row.done .name { color: var(--secondary-text-color); text-decoration: line-through; text-decoration-thickness: 2px; }
 .tag { font-size: 12px; color: var(--secondary-text-color); flex: none; }
 .ibtn { width: 40px; height: 40px; flex: none; border: 0; background: none; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); position: relative; }
 .foot { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--divider-color); }
@@ -1001,7 +1002,7 @@ class CustomListCard extends HTMLElement {
     root.addEventListener('keydown', (e) => this._onKey(e));
     // tenere premuta una voce (o tasto destro) apre la modifica
     const rowIdx = (e) => {
-      const b = e.composedPath().find((n) => n.classList && n.classList.contains('chk'));
+      const b = e.composedPath().find((n) => n.dataset && n.dataset.lp !== undefined);
       return b ? Number(b.dataset.i) : -1;
     };
     const cancelPress = () => { clearTimeout(this._pressTm); this._pressTm = null; };
@@ -1386,11 +1387,8 @@ class CustomListCard extends HTMLElement {
       qty = `<button type="button" class="qty" data-action="qty-edit" data-i="${idx}" aria-label="Quantità di ${clcEsc(item.name)}: ${clcEsc(ql)}. Modifica">${clcEsc(ql)}</button>`;
     }
     return `<div class="row${flash ? ' flash' : ''}${item.done ? ' done' : ''}">
-      <button type="button" class="chk" data-action="toggle" data-i="${idx}" aria-pressed="${item.done}">
-        <span class="box">${CLC_ICONS.check}</span>
-        <span class="name">${clcEsc(item.name)}</span>
-        ${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}
-      </button>
+      <button type="button" class="chk" data-action="toggle" data-i="${idx}" data-lp aria-pressed="${item.done}" aria-label="${item.done ? 'Togli la spunta a' : 'Spunta'} ${clcEsc(item.name)}"><span class="box">${CLC_ICONS.check}</span></button>
+      <span class="nm" data-i="${idx}" data-lp><span class="name">${clcEsc(item.name)}</span>${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}</span>
       ${qty}
       <button type="button" class="ibtn" data-action="edit" data-i="${idx}" aria-label="Modifica ${clcEsc(item.name)}" title="Modifica">${CLC_ICONS.edit}</button>
     </div>`;

@@ -111,7 +111,7 @@ categories:
 - **Spostare una voce** in un'altra categoria: tienila premuta e cambia la categoria. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.
 - **Annullare**: il tasto **↶ Annulla** sopra la lista annulla l'ultima azione fatta su quella lista; premilo più volte per tornare indietro di più passi (fino a 30). Vale per la sessione aperta: se ricarichi la pagina la cronologia riparte da zero. Le modifiche alle categorie (crea, rinomina, elimina) non si annullano da qui.
-- **Spuntare**: tocca la voce; va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
+- **Spuntare**: tocca il quadratino a sinistra della voce (il nome non spunta); va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
 
 ## Dove vengono salvati i dati
 
