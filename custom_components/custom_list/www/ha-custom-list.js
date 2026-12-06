@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.7.0';
+const CLC_VERSION = '0.8.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -68,6 +68,34 @@ function clcQty(s) {
 // quantità non indicata = 1
 const CLC_DEFAULT_QTY = '1';
 function clcQtyOr1(s) { return clcQty(s) || CLC_DEFAULT_QTY; }
+// unità di misura: '' = semplice quantità (Q.tà)
+const CLC_UNITS = [['', 'Q.tà'], ['g', 'g'], ['hg', 'hg'], ['kg', 'kg'], ['ml', 'ml'], ['lt', 'lt'], ['conf', 'conf']];
+const CLC_UNIT_ALIASES = {
+  g: 'g', gr: 'g', grammi: 'g', hg: 'hg', etto: 'hg', etti: 'hg', kg: 'kg', chili: 'kg', kili: 'kg',
+  ml: 'ml', l: 'lt', lt: 'lt', litro: 'lt', litri: 'lt', conf: 'conf', 'conf.': 'conf', confezione: 'conf', confezioni: 'conf',
+  pz: '', pezzi: '', pezzo: '', 'q.tà': '', qta: '',
+};
+// "500 g" -> { num: '500', unit: 'g' }; testo non riconosciuto -> { num: testo, unit: '' }
+function clcQtyParts(s) {
+  const t = clcQty(s);
+  const m = t.match(/^(\d+(?:[.,]\d+)?)\s*([^\d\s][^\d]*)?$/);
+  if (m) {
+    const u = (m[2] || '').trim().toLowerCase();
+    if (!u) return { num: m[1], unit: '' };
+    if (Object.prototype.hasOwnProperty.call(CLC_UNIT_ALIASES, u)) return { num: m[1], unit: CLC_UNIT_ALIASES[u] };
+  }
+  return { num: t, unit: '' };
+}
+// numero (vuoto = 1) + unità scelta; se nel numero c'è già un'unità riconosciuta la usa
+function clcQtyJoin(num, unit) {
+  const p = clcQtyParts(num);
+  const u = unit || p.unit;
+  const n = p.num || CLC_DEFAULT_QTY;
+  return clcQty(u ? n + ' ' + u : n);
+}
+function clcUnitOptions(sel) {
+  return CLC_UNITS.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${l}</option>`).join('');
+}
 
 const CLC_ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -75,7 +103,6 @@ const CLC_ICONS = {
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   fold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>',
-  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
@@ -113,7 +140,13 @@ svg { width: 18px; height: 18px; flex: none; }
 .addrow { display: flex; gap: 8px; }
 input[type="text"] { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
 input.small { height: 40px; font-size: 15px; }
-input.qtyf { flex: none; width: 64px; padding: 0 8px; text-align: center; }
+input.qtyf { flex: none; width: 52px; padding: 0 6px; text-align: center; }
+select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 15px; }
+.erow select.unit, .addcat select.unit { flex: none; width: 74px; height: 40px; background: var(--card-background-color, #fff); }
+.btn.add { width: 48px; padding: 0; justify-content: center; }
+.btn.add .lbl { display: none; }
+.wrap { container-type: inline-size; }
+@container (min-width: 470px) { .btn.add { width: auto; padding: 0 18px; } .btn.add .lbl { display: inline; } }
 .qty { flex: none; min-width: 36px; max-width: 110px; height: 30px; padding: 0 10px; border: 0; border-radius: 15px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.done .qty { color: var(--secondary-text-color); }
 .chk { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
@@ -121,7 +154,7 @@ input.qtyf { flex: none; width: 64px; padding: 0 8px; text-align: center; }
 .editbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .editbox > input { flex: none; }
 .erow { display: flex; gap: 8px; }
-.erow input.qtyin { flex: none; width: 88px; text-align: center; }
+.erow input.qtyin, .addcat input.qtyin { flex: none; width: 64px; text-align: center; }
 .erow select { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; font-size: 15px; }
 .editbox input[type="text"], .panel input[type="text"] { background: var(--card-background-color, #fff); }
 .eact { display: flex; align-items: center; gap: 8px; }
@@ -166,7 +199,6 @@ input.qtyf { flex: none; width: 64px; padding: 0 8px; text-align: center; }
 .chk[aria-pressed="true"] .name { color: var(--secondary-text-color); text-decoration: line-through; text-decoration-thickness: 2px; }
 .tag { font-size: 12px; color: var(--secondary-text-color); flex: none; }
 .ibtn { width: 40px; height: 40px; flex: none; border: 0; background: none; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); position: relative; }
-.ibtn select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .foot { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--divider-color); }
 .prog { height: 6px; border-radius: 3px; background: var(--secondary-background-color); overflow: hidden; }
 .prog div { height: 6px; background: var(--primary-color); border-radius: 3px; transition: width 0.3s; }
@@ -498,7 +530,8 @@ class CustomListCard extends HTMLElement {
     const qtyInp = this.shadowRoot.getElementById('qty');
     const raw = (inp.value || '').trim();
     if (!raw || !this._active) return;
-    const qty = clcQtyOr1(qtyInp.value);
+    const unitSel = this.shadowRoot.getElementById('unit');
+    const qty = clcQtyJoin(qtyInp.value, unitSel.value);
     const items = this._activeItems();
     const found = items.find((i) => clcNorm(i.name) === clcNorm(raw));
     if (found) { this._reuse(found); return; }
@@ -522,6 +555,7 @@ class CustomListCard extends HTMLElement {
     this._call('add_item', data);
     inp.value = '';
     qtyInp.value = '';
+    unitSel.value = '';
     this._pending = null;
     this._renderPending();
     this._showToast('', clcNorm(name), cat);
@@ -531,9 +565,11 @@ class CustomListCard extends HTMLElement {
   _reuse(item) {
     const inp = this.shadowRoot.getElementById('inp');
     const qtyInp = this.shadowRoot.getElementById('qty');
-    const typed = clcQty(qtyInp.value);
+    const unitSel = this.shadowRoot.getElementById('unit');
+    const typed = (clcQty(qtyInp.value) || unitSel.value) ? clcQtyJoin(qtyInp.value, unitSel.value) : '';
     inp.value = '';
     qtyInp.value = '';
+    unitSel.value = '';
     this._pending = null;
     this._renderPending();
     if (typed) { this._applyReuse(item, typed); return; }
@@ -584,6 +620,12 @@ class CustomListCard extends HTMLElement {
     if (inp) inp.focus();
   }
 
+  _askValue() {
+    const n = this.shadowRoot.getElementById('askQtyInp');
+    const u = this.shadowRoot.getElementById('askUnit');
+    return clcQtyJoin(n ? n.value : '', u ? u.value : '');
+  }
+
   _renderAsk() {
     if (!this._built) return;
     const el = this.shadowRoot.getElementById('askqty');
@@ -594,7 +636,9 @@ class CustomListCard extends HTMLElement {
     el.innerHTML = `<div class="panel" role="group" aria-label="Quantità di ${n}">
       <label class="msg" for="askQtyInp"><strong>«${n}»</strong> ${item.done ? 'era già nella lista, spuntata' : 'è già in lista'}. Inserisci la quantità:</label>
       <div class="addcat">
-        <input id="askQtyInp" class="small" type="text" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
+        <input id="askQtyInp" class="small qtyin" type="text" inputmode="decimal" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
+        <label for="askUnit" class="sr">Unità di misura</label>
+        <select id="askUnit" class="unit">${clcUnitOptions(clcQtyParts(item.qty).unit)}</select>
         <button type="button" class="btn small" data-action="ask-ok">Conferma</button>
       </div>
       <div class="actions">${prev}<button type="button" class="btn small ghost" data-action="ask-cancel">Annulla</button></div>
@@ -639,7 +683,7 @@ class CustomListCard extends HTMLElement {
     if (!item) { this._closeEdit(); return; }
     const root = this.shadowRoot;
     const name = clcCap((root.getElementById('eName').value || '').replace(/\s+/g, ' ').trim());
-    const qty = clcQtyOr1(root.getElementById('eQty').value);
+    const qty = clcQtyJoin(root.getElementById('eQty').value, root.getElementById('eUnit').value);
     const catSel = root.getElementById('eCat').value;
     if (!name) { this._showToast('Il nome non può essere vuoto'); return; }
     const renamed = name !== item.name;
@@ -685,17 +729,7 @@ class CustomListCard extends HTMLElement {
     this._renderData();
   }
 
-  _move(item, cat) {
-    if (!cat || cat === item.cat) return;
-    this._rememberCat(item.name, cat);
-    if (this._supportsDesc(this._active)) {
-      const description = clcBuildDesc(cat, item.qty, item.rest);
-      this._setLocal(item.uid, { description });
-      this._call('update_item', { item: item.uid, description });
-    }
-    this._showToast('«' + item.name + '» spostato in ' + cat, clcNorm(item.name), cat);
-    this._renderData();
-  }
+
 
   _clearDone() {
     if (!this._activeItems().some((i) => i.done)) return;
@@ -815,8 +849,10 @@ class CustomListCard extends HTMLElement {
             <label for="inp" class="sr">Nuova voce</label>
             <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="next">
             <label for="qty" class="sr">Quantità</label>
-            <input id="qty" class="qtyf" type="text" placeholder="Qtà 1" autocomplete="off" enterkeyhint="done" maxlength="16">
-            <button class="btn" data-action="add" type="button">${CLC_ICONS.plus}Aggiungi</button>
+            <input id="qty" class="qtyf" type="text" inputmode="decimal" placeholder="1" autocomplete="off" enterkeyhint="done" maxlength="16">
+            <label for="unit" class="sr">Unità di misura</label>
+            <select id="unit" class="unit">${clcUnitOptions('')}</select>
+            <button class="btn add" data-action="add" type="button" aria-label="Aggiungi">${CLC_ICONS.plus}<span class="lbl">Aggiungi</span></button>
           </div>
           <div class="opts">
             <label for="cat">Categoria</label>
@@ -904,7 +940,7 @@ class CustomListCard extends HTMLElement {
     e.preventDefault();
     if (t.id === 'inp' || t.id === 'qty') this._add(false);
     else if (t.id === 'eName' || t.id === 'eQty') this._saveEdit();
-    else if (t.id === 'askQtyInp') this._confirmAsk(t.value);
+    else if (t.id === 'askQtyInp') this._confirmAsk(this._askValue());
     else if (t.id === 'newcatInp') this._saveNewCat();
     else if (t.id === 'mnew') this._addCatFromManage();
     else if (t.id === 'ren') this._catAction('save', this._editCat);
@@ -924,9 +960,6 @@ class CustomListCard extends HTMLElement {
       inp.focus();
     } else if (t.dataset.action === 'cat-select') {
       this._lastCatSel = t.value;
-    } else if (t.dataset.action === 'move') {
-      const item = this._rows[Number(t.dataset.i)];
-      if (item) this._move(item, t.value);
     }
   }
 
@@ -942,7 +975,7 @@ class CustomListCard extends HTMLElement {
       case 'add-force': this._add(true); break;
       case 'pick': if (item) this._reuse(item); break;
       case 'qty-edit': this._openEdit(item, 'eQty'); break;
-      case 'ask-ok': this._confirmAsk(this.shadowRoot.getElementById('askQtyInp').value); break;
+      case 'ask-ok': this._confirmAsk(this._askValue()); break;
       case 'ask-prev': {
         const it = this._activeItems().find((x) => x.uid === this._askQty);
         this._confirmAsk(it ? it.qty : '');
@@ -1217,7 +1250,6 @@ class CustomListCard extends HTMLElement {
   _row(item, showCat, cats) {
     const idx = this._rowIndex(item);
     const flash = this._flashKey && clcNorm(item.name) === this._flashKey;
-    const opts = cats.map((c) => `<option value="${clcEsc(c)}"${c === item.cat ? ' selected' : ''}>${clcEsc(c)}</option>`).join('');
     if (this._editUid === item.uid) {
       const copts = cats.map((c) => `<option value="${clcEsc(c)}"${c === item.cat ? ' selected' : ''}>${clcEsc(c)}</option>`).join('');
       return `<div class="row editing"><div class="editbox" role="group" aria-label="Modifica ${clcEsc(item.name)}">
@@ -1225,7 +1257,9 @@ class CustomListCard extends HTMLElement {
         <input id="eName" class="small" type="text" value="${clcEsc(item.name)}" autocomplete="off" enterkeyhint="done">
         <div class="erow">
           <label for="eQty" class="sr">Quantità</label>
-          <input id="eQty" class="small qtyin" type="text" value="${clcEsc(item.qty)}" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
+          <input id="eQty" class="small qtyin" type="text" inputmode="decimal" value="${clcEsc(clcQtyParts(item.qty).num)}" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
+          <label for="eUnit" class="sr">Unità di misura</label>
+          <select id="eUnit" class="unit">${clcUnitOptions(clcQtyParts(item.qty).unit)}</select>
           <label for="eCat" class="sr">Categoria</label>
           <select id="eCat">${copts}</select>
         </div>
@@ -1248,7 +1282,6 @@ class CustomListCard extends HTMLElement {
         ${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}
       </button>
       ${qty}
-      <span class="ibtn" title="Sposta in un'altra categoria">${CLC_ICONS.folder}<select data-action="move" data-i="${idx}" aria-label="Sposta ${clcEsc(item.name)} in un'altra categoria">${opts}</select></span>
       <button type="button" class="ibtn" data-action="remove" data-i="${idx}" aria-label="Rimuovi ${clcEsc(item.name)}">${CLC_ICONS.x}</button>
     </div>`;
   }
@@ -1302,7 +1335,7 @@ class CustomListCard extends HTMLElement {
     }
     const keep = {};
     if (this._renderedEditUid && this._renderedEditUid === this._editUid) {
-      ['eName', 'eQty', 'eCat'].forEach((id) => { const n = this.shadowRoot.getElementById(id); if (n) keep[id] = n.value; });
+      ['eName', 'eQty', 'eUnit', 'eCat'].forEach((id) => { const n = this.shadowRoot.getElementById(id); if (n) keep[id] = n.value; });
     }
     this._renderedEditUid = this._editUid;
     const focused = this.shadowRoot.activeElement ? this.shadowRoot.activeElement.id : null;

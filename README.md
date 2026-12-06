@@ -6,7 +6,7 @@ Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film
 
 <img src="docs/screenshot.png" alt="Custom List Card con le voci simili proposte" width="420">
 
-- Scrivi la voce, se vuoi la **quantità** (es. «2», «500 g», «3 confezioni»), e premi **Aggiungi** (o Invio).
+- Scrivi la voce, se vuoi la **quantità** con la sua **unità di misura** (Q.tà, g, hg, kg, ml, lt, conf), e premi **+** (o Invio).
 - **Modifica veloce**: tieni premuta una voce (tasto destro dal computer) per cambiarne nome, quantità e categoria, o per eliminarla.
 - **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata le viene tolta la spunta, e se hai scritto una quantità viene aggiornata.
 - **Voci simili**: se scrivi «carote» e in lista ci sono «Carote rosse» e «Carote gialle», la card te le propone e scegli tu se riprendere una di quelle o aggiungere solo «Carote».
@@ -105,9 +105,9 @@ categories:
 
 - **Aggiungere**: scrivi e premi *Aggiungi*. Con «Categoria: Automatica» la card sceglie la categoria in base al nome; puoi sceglierla tu dal menu.
 - **Nuova categoria**: dal menu Categoria scegli *+ Nuova categoria…*, oppure usa il pulsante **Categorie** in fondo alla card.
-- **Quantità**: scrivila nel campo «Qtà» accanto alla voce; se non scrivi niente è 1. Compare a destra di ogni voce; toccala per cambiarla. Quando riaggiungi una voce che è già in lista (anche spuntata), la card ti chiede la quantità: scrivila e conferma, tocca «Come prima» per tenere quella di prima, oppure conferma vuoto per quantità 1. Se l'avevi già scritta nel campo «Qtà», non te la chiede.
+- **Quantità e unità**: scrivi il numero nel campo accanto alla voce e scegli l'unità (Q.tà, g, hg, kg, ml, lt, conf); se non scrivi niente è 1. Compare a destra di ogni voce; toccala per cambiarla. Quando riaggiungi una voce che è già in lista (anche spuntata), la card ti chiede la quantità: scrivila e conferma, tocca «Come prima» per tenere quella di prima, oppure conferma vuoto per quantità 1. Se l'avevi già scritta nel campo «Qtà», non te la chiede.
 - **Modificare una voce**: tienila premuta (dal computer, tasto destro). Puoi cambiare nome, quantità e categoria, oppure eliminarla (va toccato due volte *Elimina*). *Esc* o *Annulla* chiudono senza salvare.
-- **Spostare una voce** in un'altra categoria: tocca l'icona della cartella accanto alla voce. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
+- **Spostare una voce** in un'altra categoria: tienila premuta e cambia la categoria. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.
 - **Spuntare**: tocca la voce; va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
 
