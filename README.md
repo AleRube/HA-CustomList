@@ -105,7 +105,7 @@ categories:
 
 - **Aggiungere**: scrivi e premi *Aggiungi*. Con «Categoria: Automatica» la card sceglie la categoria in base al nome; puoi sceglierla tu dal menu.
 - **Nuova categoria**: dal menu Categoria scegli *+ Nuova categoria…*, oppure usa il pulsante **Categorie** in fondo alla card.
-- **Quantità**: scrivila nel campo «Qtà» accanto alla voce. Compare a destra della voce; toccala per cambiarla. Se riscrivi una voce già in lista con una quantità nuova, la quantità viene aggiornata.
+- **Quantità**: scrivila nel campo «Qtà» accanto alla voce. Compare a destra della voce; toccala per cambiarla. Quando riaggiungi una voce che è già in lista (anche spuntata), la card ti chiede la quantità: scrivila e conferma, tocca «Come prima» per tenere quella di prima, oppure conferma vuoto per non indicarla. Se l'avevi già scritta nel campo «Qtà», non te la chiede.
 - **Modificare una voce**: tienila premuta (dal computer, tasto destro). Puoi cambiare nome, quantità e categoria, oppure eliminarla (va toccato due volte *Elimina*). *Esc* o *Annulla* chiudono senza salvare.
 - **Spostare una voce** in un'altra categoria: tocca l'icona della cartella accanto alla voce. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.

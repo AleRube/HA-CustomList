@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.5.0';
+const CLC_VERSION = '0.6.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -120,7 +120,7 @@ input.qtyf { flex: none; width: 64px; padding: 0 8px; text-align: center; }
 .erow { display: flex; gap: 8px; }
 .erow input.qtyin { flex: none; width: 88px; text-align: center; }
 .erow select { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; font-size: 15px; }
-.editbox input[type="text"] { background: var(--card-background-color, #fff); }
+.editbox input[type="text"], .panel input[type="text"] { background: var(--card-background-color, #fff); }
 .eact { display: flex; align-items: center; gap: 8px; }
 .eact .sp { flex: 1; }
 .panel > input { flex: none; }
@@ -524,12 +524,27 @@ class CustomListCard extends HTMLElement {
     this._showToast('', clcNorm(name), cat);
   }
 
-  // voce già in lista: toglie la spunta e, se è stata scritta una quantità, la aggiorna
+  // voce già in lista: se la quantità non è stata scritta, la chiede
   _reuse(item) {
     const inp = this.shadowRoot.getElementById('inp');
     const qtyInp = this.shadowRoot.getElementById('qty');
-    const qty = clcQty(qtyInp.value);
-    const qtyChanged = !!qty && qty !== (item.qty || '');
+    const typed = clcQty(qtyInp.value);
+    inp.value = '';
+    qtyInp.value = '';
+    this._pending = null;
+    this._renderPending();
+    if (typed) { this._applyReuse(item, typed); return; }
+    this._askQty = item.uid;
+    this._toast = '';
+    this._renderToast();
+    this._renderAsk();
+    const a = this.shadowRoot.getElementById('askQtyInp');
+    if (a) a.focus();
+  }
+
+  // toglie la spunta e imposta la quantità ('' = nessuna quantità)
+  _applyReuse(item, qty) {
+    const qtyChanged = qty !== (item.qty || '');
     const data = { item: item.uid };
     const patch = {};
     if (item.done) { data.status = 'needs_action'; patch.status = 'needs_action'; }
@@ -545,14 +560,43 @@ class CustomListCard extends HTMLElement {
       this._setLocal(item.uid, patch);
       this._call('update_item', data);
     }
-    inp.value = '';
-    qtyInp.value = '';
-    this._pending = null;
-    this._renderPending();
-    let msg = item.done ? '«' + item.name + '» era già spuntata: ho tolto la spunta' : '«' + item.name + '» è già in lista';
-    if (qtyChanged) msg += ' · quantità: ' + qty;
+    let msg = item.done ? '«' + item.name + '» rimessa in lista' : '«' + item.name + '» è già in lista';
+    if (qty) msg += ' · quantità: ' + qty;
+    else if (item.qty) msg += ' · senza quantità';
     this._showToast(msg, clcNorm(item.name), item.cat);
     this._renderData();
+  }
+
+  _closeAsk() {
+    this._askQty = null;
+    this._renderAsk();
+  }
+
+  _confirmAsk(value) {
+    const item = this._activeItems().find((i) => i.uid === this._askQty);
+    this._askQty = null;
+    this._renderAsk();
+    if (item) this._applyReuse(item, clcQty(value));
+    const inp = this.shadowRoot.getElementById('inp');
+    if (inp) inp.focus();
+  }
+
+  _renderAsk() {
+    if (!this._built) return;
+    const el = this.shadowRoot.getElementById('askqty');
+    const item = this._askQty ? this._activeItems().find((i) => i.uid === this._askQty) : null;
+    if (!item) { this._askQty = null; el.innerHTML = ''; return; }
+    const n = clcEsc(item.name);
+    const prev = item.qty ? `<button type="button" class="btn small ghost" data-action="ask-prev">Come prima: ${clcEsc(item.qty)}</button>` : '';
+    el.innerHTML = `<div class="panel" role="group" aria-label="Quantità di ${n}">
+      <label class="msg" for="askQtyInp"><strong>«${n}»</strong> ${item.done ? 'era già nella lista, spuntata' : 'è già in lista'}. Inserisci la quantità:</label>
+      <div class="addcat">
+        <input id="askQtyInp" class="small" type="text" placeholder="Qtà, es. 2 o 500 g" maxlength="16" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="btn small" data-action="ask-ok">Conferma</button>
+      </div>
+      <div class="actions">${prev}<button type="button" class="btn small ghost" data-action="ask-cancel">Annulla</button></div>
+      <div class="sub">Lascia vuoto e conferma per non indicare la quantità.</div>
+    </div>`;
   }
 
   _rememberQty(name, qty) {
@@ -788,6 +832,7 @@ class CustomListCard extends HTMLElement {
             <div class="actions"><button class="btn small ghost" type="button" data-action="newcat-cancel">Annulla</button></div>
           </div>
           <div id="pending"></div>
+          <div id="askqty"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
           <div class="list" id="list"></div>
           <div class="foot">
@@ -842,6 +887,7 @@ class CustomListCard extends HTMLElement {
     });
     root.getElementById('inp').addEventListener('input', () => {
       if (this._pending) { this._pending = null; this._renderPending(); }
+      if (this._askQty) this._closeAsk();
     });
   }
 
@@ -850,10 +896,12 @@ class CustomListCard extends HTMLElement {
     if (!t || t.tagName !== 'INPUT') return;
     e.stopPropagation();
     if ((t.id === 'eName' || t.id === 'eQty') && e.key === 'Escape') { e.preventDefault(); this._closeEdit(); return; }
+    if (t.id === 'askQtyInp' && e.key === 'Escape') { e.preventDefault(); this._closeAsk(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (t.id === 'inp' || t.id === 'qty') this._add(false);
     else if (t.id === 'eName' || t.id === 'eQty') this._saveEdit();
+    else if (t.id === 'askQtyInp') this._confirmAsk(t.value);
     else if (t.id === 'newcatInp') this._saveNewCat();
     else if (t.id === 'mnew') this._addCatFromManage();
     else if (t.id === 'ren') this._catAction('save', this._editCat);
@@ -891,6 +939,13 @@ class CustomListCard extends HTMLElement {
       case 'add-force': this._add(true); break;
       case 'pick': if (item) this._reuse(item); break;
       case 'qty-edit': this._openEdit(item, 'eQty'); break;
+      case 'ask-ok': this._confirmAsk(this.shadowRoot.getElementById('askQtyInp').value); break;
+      case 'ask-prev': {
+        const it = this._activeItems().find((x) => x.uid === this._askQty);
+        this._confirmAsk(it ? it.qty : '');
+        break;
+      }
+      case 'ask-cancel': this._closeAsk(); break;
       case 'edit-save': this._saveEdit(); break;
       case 'edit-cancel': this._closeEdit(); break;
       case 'edit-del': {
@@ -906,7 +961,7 @@ class CustomListCard extends HTMLElement {
       case 'remove': if (item) this._remove(item); break;
       case 'tab':
         this._active = btn.dataset.eid; this._pending = null; this._toast = ''; this._flashKey = null;
-        this._listSetOpen = false; this._confirmListDel = false; this._editUid = null;
+        this._listSetOpen = false; this._confirmListDel = false; this._editUid = null; this._askQty = null;
         this._renderAll(); break;
       case 'newlist': this._openNewList(); break;
       case 'newlist-cancel': this.shadowRoot.getElementById('newlist').hidden = true; break;
@@ -1087,6 +1142,7 @@ class CustomListCard extends HTMLElement {
     this._renderTabs();
     this._renderCatSelect();
     this._renderPending();
+    this._renderAsk();
     this._renderToast();
     this._renderData();
     this._renderManage();
