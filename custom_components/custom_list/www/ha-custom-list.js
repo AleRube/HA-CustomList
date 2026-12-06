@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.8.0';
+const CLC_VERSION = '0.9.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -68,8 +68,8 @@ function clcQty(s) {
 // quantità non indicata = 1
 const CLC_DEFAULT_QTY = '1';
 function clcQtyOr1(s) { return clcQty(s) || CLC_DEFAULT_QTY; }
-// unità di misura: '' = semplice quantità (Q.tà)
-const CLC_UNITS = [['', 'Q.tà'], ['g', 'g'], ['hg', 'hg'], ['kg', 'kg'], ['ml', 'ml'], ['lt', 'lt'], ['conf', 'conf']];
+// unità di misura: '' = pezzi (pz), mostrati come semplice numero
+const CLC_UNITS = [['', 'pz'], ['g', 'g'], ['hg', 'hg'], ['kg', 'kg'], ['ml', 'ml'], ['lt', 'lt'], ['conf', 'conf']];
 const CLC_UNIT_ALIASES = {
   g: 'g', gr: 'g', grammi: 'g', hg: 'hg', etto: 'hg', etti: 'hg', kg: 'kg', chili: 'kg', kili: 'kg',
   ml: 'ml', l: 'lt', lt: 'lt', litro: 'lt', litri: 'lt', conf: 'conf', 'conf.': 'conf', confezione: 'conf', confezioni: 'conf',
@@ -99,6 +99,7 @@ function clcUnitOptions(sel) {
 
 const CLC_ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
@@ -178,7 +179,9 @@ select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radi
 .toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.18); color: var(--primary-text-color); font-size: 14px; }
 .toast:empty { display: none; }
 .list { display: flex; flex-direction: column; gap: 6px; }
-.bar { display: flex; justify-content: space-between; align-items: center; padding-left: 10px; font-size: 13px; color: var(--secondary-text-color); }
+.bar { display: flex; align-items: center; gap: 2px; padding-left: 10px; font-size: 13px; color: var(--secondary-text-color); }
+.bar .cnt { flex: 1; min-width: 0; }
+.link:disabled { opacity: 0.35; cursor: default; }
 .empty { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
 .group { display: flex; flex-direction: column; }
 .ghead { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 0; border-top: 1px solid var(--divider-color); background: transparent; color: var(--secondary-text-color); text-align: left; }
@@ -414,6 +417,7 @@ class CustomListCard extends HTMLElement {
     try {
       const unsub = await this._hass.connection.subscribeMessage((msg) => {
         this._items[eid] = msg.items || [];
+        this._applyFixups(eid);
         if (eid === this._active) this._renderData(); else this._renderTabs();
       }, { type: 'todo/item/subscribe', entity_id: eid });
       if (this._entityKey.split('|').includes(eid)) this._unsubs[eid] = unsub; else unsub();
@@ -553,6 +557,7 @@ class CustomListCard extends HTMLElement {
     if (this._supportsDesc(this._active)) data.description = clcBuildDesc(cat, qty, '');
     else { this._rememberCat(name, cat); this._rememberQty(name, qty); }
     this._call('add_item', data);
+    this._record({ type: 'add', name });
     inp.value = '';
     qtyInp.value = '';
     unitSel.value = '';
@@ -596,6 +601,7 @@ class CustomListCard extends HTMLElement {
         this._rememberQty(item.name, qty);
       }
     }
+    if (Object.keys(patch).length || qtyChanged) this._record(this._snapshot(item, 'riaggiunta'));
     if (Object.keys(patch).length) {
       this._setLocal(item.uid, patch);
       this._call('update_item', data);
@@ -701,11 +707,13 @@ class CustomListCard extends HTMLElement {
         patch.description = data.description;
       }
     }
+    const snap = this._snapshot(item, 'modifica');
     if (cat !== item.cat || renamed) this._rememberCat(name, cat);
     if (!this._supportsDesc(this._active)) {
       if (renamed) this._rememberQty(item.name, '');
       this._rememberQty(name, qty);
     }
+    if (Object.keys(patch).length || cat !== item.cat || qty !== item.qty) this._record(snap);
     if (Object.keys(patch).length) {
       this._setLocal(item.uid, patch);
       this._call('update_item', data);
@@ -717,6 +725,7 @@ class CustomListCard extends HTMLElement {
 
 
   _toggle(item) {
+    this._record(this._snapshot(item, 'spunta'));
     const status = item.done ? 'needs_action' : 'completed';
     this._setLocal(item.uid, { status });
     this._call('update_item', { item: item.uid, status });
@@ -724,6 +733,7 @@ class CustomListCard extends HTMLElement {
   }
 
   _remove(item) {
+    this._record({ type: 'remove', what: 'eliminazione di «' + item.name + '»', items: [this._raw(item)] });
     this._items[this._active] = (this._items[this._active] || []).filter((i) => i.uid !== item.uid);
     this._call('remove_item', { item: [item.uid] });
     this._renderData();
@@ -732,10 +742,101 @@ class CustomListCard extends HTMLElement {
 
 
   _clearDone() {
-    if (!this._activeItems().some((i) => i.done)) return;
+    const done = this._activeItems().filter((i) => i.done);
+    if (!done.length) return;
+    this._record({ type: 'remove', what: 'rimozione di ' + done.length + (done.length === 1 ? ' voce spuntata' : ' voci spuntate'), items: done.map((i) => this._raw(i)) });
     this._items[this._active] = (this._items[this._active] || []).filter((i) => i.status !== 'completed');
     this._call('remove_completed_items', {});
     this._renderData();
+  }
+
+  /* ---------- annulla ---------- */
+
+  _raw(item) {
+    const it = (this._items[this._active] || []).find((x) => x.uid === item.uid) || {};
+    return { summary: item.name, status: item.done ? 'completed' : 'needs_action', description: it.description || '', cat: item.cat, qty: item.qty };
+  }
+
+  _snapshot(item, what) {
+    return { type: 'update', uid: item.uid, what: what + ' di «' + item.name + '»', name: item.name, prev: this._raw(item) };
+  }
+
+  _record(entry) {
+    entry.list = this._active;
+    this._undo = (this._undo || []).concat([entry]).slice(-30);
+  }
+
+  _canUndo() { return (this._undo || []).some((e) => e.list === this._active); }
+
+  _doUndo() {
+    const stack = this._undo || [];
+    let idx = -1;
+    for (let i = stack.length - 1; i >= 0; i -= 1) { if (stack[i].list === this._active) { idx = i; break; } }
+    if (idx < 0) return;
+    const e = stack.splice(idx, 1)[0];
+    const list = e.list;
+    const desc = this._supportsDesc(list);
+    const items = this._items[list] || [];
+    if (e.type === 'add') {
+      const it = items.find((x) => clcNorm(x.summary) === clcNorm(e.name));
+      if (it) {
+        this._items[list] = items.filter((x) => x.uid !== it.uid);
+        this._callFor(list, 'remove_item', { item: [it.uid] });
+      }
+      this._showToast('Annullata l\'aggiunta di «' + e.name + '»');
+    } else if (e.type === 'update') {
+      const it = items.find((x) => x.uid === e.uid);
+      if (it) {
+        const p = e.prev;
+        const data = { item: it.uid };
+        const patch = {};
+        if (it.summary !== p.summary) { data.rename = p.summary; patch.summary = p.summary; }
+        if (it.status !== p.status) { data.status = p.status; patch.status = p.status; }
+        if (desc && (it.description || '') !== p.description) { data.description = p.description; patch.description = p.description; }
+        if (!desc) {
+          if (clcNorm(it.summary) !== clcNorm(p.summary)) this._rememberQty(it.summary, '');
+          this._rememberQty(p.summary, p.qty);
+          this._rememberCat(p.summary, p.cat);
+        }
+        if (Object.keys(patch).length) {
+          this._items[list] = items.map((x) => (x.uid === it.uid ? Object.assign({}, x, patch) : x));
+          this._callFor(list, 'update_item', data);
+        }
+      }
+      this._showToast('Annullata: ' + e.what, clcNorm(e.prev.summary), e.prev.cat);
+    } else if (e.type === 'remove') {
+      e.items.forEach((p) => this._readd(list, p));
+      this._showToast('Annullata: ' + e.what, e.items.length === 1 ? clcNorm(e.items[0].summary) : null, e.items[0] && e.items[0].cat);
+    }
+    this._renderData();
+  }
+
+  // rimette una voce eliminata, con descrizione e stato
+  _readd(list, p) {
+    if (this._isPriv(list)) {
+      this._privOp(list, 'add_item', { item: p.summary, description: p.description });
+      const L = this._privList(list);
+      const added = L && L.items[L.items.length - 1];
+      if (added && p.status === 'completed') this._privOp(list, 'update_item', { item: added.uid, status: 'completed' });
+      return;
+    }
+    const data = { item: p.summary };
+    if (this._supportsDesc(list) && p.description) data.description = p.description;
+    if (!this._supportsDesc(list)) { this._rememberQty(p.summary, p.qty); this._rememberCat(p.summary, p.cat); }
+    if (p.status === 'completed') this._fixups = (this._fixups || []).concat([{ list, key: clcNorm(p.summary) }]);
+    this._callFor(list, 'add_item', data);
+  }
+
+  // dopo aver rimesso una voce spuntata, appena arriva la rispunta
+  _applyFixups(list) {
+    if (!this._fixups || !this._fixups.length) return;
+    this._fixups = this._fixups.filter((f) => {
+      if (f.list !== list) return true;
+      const it = (this._items[list] || []).find((x) => clcNorm(x.summary) === f.key && x.status !== 'completed');
+      if (!it) return true;
+      this._callFor(list, 'update_item', { item: it.uid, status: 'completed' });
+      return false;
+    });
   }
 
   /* ---------- categorie ---------- */
@@ -1020,6 +1121,7 @@ class CustomListCard extends HTMLElement {
         break;
       }
       case 'clear': this._clearDone(); break;
+      case 'undo': this._doUndo(); break;
       case 'manage': this._manageOpen = !this._manageOpen; this._editCat = -1; this._confirmDel = -1; this._renderManage(); break;
       case 'newcat-save': this._saveNewCat(); break;
       case 'newcat-cancel': this.shadowRoot.getElementById('newcat').hidden = true; break;
@@ -1307,18 +1409,21 @@ class CustomListCard extends HTMLElement {
     const cart = items.filter((i) => i.done);
     let html = '';
     this._visibleCats = [];
+    const groups = this._sort === 'cat' ? cats.map((c, ci) => ({ c, ci, items: todo.filter((i) => i.cat === c) })).filter((g) => g.items.length) : [];
+    const canUndo = this._canUndo();
+    if (items.length || canUndo) {
+      const allClosed = groups.length > 0 && groups.every((g) => this._collapsed[g.c]);
+      const fold = groups.length ? `<button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button>` : '';
+      html += `<div class="bar"><span class="cnt">Da spuntare: ${todo.length}</span>
+        <button type="button" class="link undo" data-action="undo" title="Annulla l'ultima azione" aria-label="Annulla l'ultima azione"${canUndo ? '' : ' disabled'}>${CLC_ICONS.undo}Annulla</button>${fold}</div>`;
+    }
     if (!items.length) {
-      html = '<div class="empty">Lista vuota: scrivi qualcosa e premi Aggiungi.</div>';
+      html += '<div class="empty">Lista vuota: scrivi qualcosa e premi +.</div>';
     } else if (!todo.length) {
-      html = '<div class="empty">Hai spuntato tutto.</div>';
+      html += '<div class="empty">Hai spuntato tutto.</div>';
     }
     if (this._sort === 'cat') {
-      const groups = cats.map((c, ci) => ({ c, ci, items: todo.filter((i) => i.cat === c) })).filter((g) => g.items.length);
       this._visibleCats = groups.map((g) => g.c);
-      if (groups.length) {
-        const allClosed = groups.every((g) => this._collapsed[g.c]);
-        html += `<div class="bar"><span>Da spuntare: ${todo.length}</span><button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button></div>`;
-      }
       groups.forEach((g) => {
         const open = !this._collapsed[g.c];
         html += `<div class="group"><button type="button" class="ghead" data-action="group" data-ci="${g.ci}" aria-expanded="${open}">${CLC_ICONS.chevron}<span class="gn">${clcEsc(g.c)}</span><span class="badge">${g.items.length}</span></button>`;
