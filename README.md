@@ -6,8 +6,9 @@ Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film
 
 <img src="docs/screenshot.png" alt="Custom List Card con le voci simili proposte" width="420">
 
-- Scrivi cosa ti serve e premi **Aggiungi** (o Invio).
-- **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata le viene tolta la spunta.
+- Scrivi la voce, se vuoi la **quantità** (es. «2», «500 g», «3 confezioni»), e premi **Aggiungi** (o Invio).
+- **Modifica veloce**: tieni premuta una voce (tasto destro dal computer) per cambiarne nome, quantità e categoria, o per eliminarla.
+- **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata le viene tolta la spunta, e se hai scritto una quantità viene aggiornata.
 - **Voci simili**: se scrivi «carote» e in lista ci sono «Carote rosse» e «Carote gialle», la card te le propone e scegli tu se riprendere una di quelle o aggiungere solo «Carote».
 - **Categorie** assegnate in automatico (frutta e verdura, latticini, dispensa…) oppure scelte a mano.
 - **Categorie personalizzabili**: le crei, rinomini, elimini e metti nell'ordine dei reparti del tuo supermercato.
@@ -104,6 +105,8 @@ categories:
 
 - **Aggiungere**: scrivi e premi *Aggiungi*. Con «Categoria: Automatica» la card sceglie la categoria in base al nome; puoi sceglierla tu dal menu.
 - **Nuova categoria**: dal menu Categoria scegli *+ Nuova categoria…*, oppure usa il pulsante **Categorie** in fondo alla card.
+- **Quantità**: scrivila nel campo «Qtà» accanto alla voce. Compare a destra della voce; toccala per cambiarla. Se riscrivi una voce già in lista con una quantità nuova, la quantità viene aggiornata.
+- **Modificare una voce**: tienila premuta (dal computer, tasto destro). Puoi cambiare nome, quantità e categoria, oppure eliminarla (va toccato due volte *Elimina*). *Esc* o *Annulla* chiudono senza salvare.
 - **Spostare una voce** in un'altra categoria: tocca l'icona della cartella accanto alla voce. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.
 - **Spuntare**: tocca la voce; va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
@@ -112,7 +115,7 @@ categories:
 
 - **Voci e spunte delle liste condivise**: nell'entità To-do di Home Assistant. Le vedi anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali.
 - **Liste private**: nel profilo dell'utente che le ha create (dati utente del frontend di Home Assistant), sincronizzate su tutti i suoi dispositivi.
-- **Categoria di ogni voce**: nella descrizione della voce, come `[cat:Nome categoria]` (solo con le liste che supportano la descrizione, come *Lista delle cose da fare locale*). Con le altre liste la categoria viene ricordata nelle impostazioni dell'utente.
+- **Categoria e quantità di ogni voce**: nella descrizione della voce, come `[cat:Nome categoria][qty:2]` (solo con le liste che supportano la descrizione, come *Lista delle cose da fare locale*). Con le altre liste la categoria viene ricordata nelle impostazioni dell'utente.
 - **Elenco e ordine delle categorie**: nelle impostazioni dell'utente Home Assistant (le ritrovi su ogni dispositivo con lo stesso utente). Un altro utente vede comunque le categorie usate dalle voci.
 - **Categorie compresse e ordinamento scelto**: nel browser o nell'app del dispositivo.
 

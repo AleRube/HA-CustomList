@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.4.0';
+const CLC_VERSION = '0.5.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -28,7 +28,7 @@ const CLC_DICT = {
   'Casa e igiene': ['detersiv', 'carta', 'sapone', 'shampoo', 'balsamo', 'dentifric', 'spazzolin', 'spugn', 'sacchett', 'ammorbid', 'candeggin', 'scottex', 'fazzolett', 'deodorant', 'bagnoschiuma', 'pellicol', 'alluminio', 'brillantant', 'pastiglie lavast', 'sgrassator', 'rotoli'],
 };
 
-const CLC_CAT_RE = /^\[cat:([^\]]*)\][ \t]*\r?\n?/;
+const CLC_TAGS_RE = /^((?:\[(?:cat|qty):[^\]\n]*\][ \t]*)+)\r?\n?/;
 
 function clcNorm(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -52,11 +52,18 @@ function clcEsc(s) {
 }
 function clcParseDesc(d) {
   const text = d || '';
-  const m = text.match(CLC_CAT_RE);
-  return m ? { cat: m[1].trim(), rest: text.slice(m[0].length) } : { cat: null, rest: text };
+  const m = text.match(CLC_TAGS_RE);
+  if (!m) return { cat: null, qty: '', rest: text };
+  let cat = null; let qty = '';
+  m[1].replace(/\[(cat|qty):([^\]\n]*)\]/g, (all, k, v) => { if (k === 'cat') cat = v.trim(); else qty = v.trim(); return all; });
+  return { cat, qty, rest: text.slice(m[0].length) };
 }
-function clcBuildDesc(cat, rest) {
-  return '[cat:' + cat + ']' + (rest ? '\n' + rest : '');
+function clcBuildDesc(cat, qty, rest) {
+  const tags = (cat ? '[cat:' + cat + ']' : '') + (qty ? '[qty:' + qty + ']' : '');
+  return tags + (rest ? (tags ? '\n' : '') + rest : '');
+}
+function clcQty(s) {
+  return String(s == null ? '' : s).replace(/[\[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16);
 }
 
 const CLC_ICONS = {
@@ -103,6 +110,19 @@ svg { width: 18px; height: 18px; flex: none; }
 .addrow { display: flex; gap: 8px; }
 input[type="text"] { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
 input.small { height: 40px; font-size: 15px; }
+input.qtyf { flex: none; width: 64px; padding: 0 8px; text-align: center; }
+.qty { flex: none; min-width: 36px; max-width: 110px; height: 30px; padding: 0 10px; border: 0; border-radius: 15px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.done .qty { color: var(--secondary-text-color); }
+.chk { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.row.editing { background: var(--secondary-background-color); padding: 10px; margin: 4px 0; }
+.editbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.editbox > input { flex: none; }
+.erow { display: flex; gap: 8px; }
+.erow input.qtyin { flex: none; width: 88px; text-align: center; }
+.erow select { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); font: inherit; font-size: 15px; }
+.editbox input[type="text"] { background: var(--card-background-color, #fff); }
+.eact { display: flex; align-items: center; gap: 8px; }
+.eact .sp { flex: 1; }
 .panel > input { flex: none; }
 .btn { height: 48px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 500; font-size: 15px; display: flex; align-items: center; gap: 6px; flex: none; }
 .btn.small { height: 40px; padding: 0 14px; font-size: 14px; }
@@ -166,7 +186,7 @@ class CustomListCard extends HTMLElement {
     super();
     this._items = {};
     this._unsubs = {};
-    this._ud = { categories: null, itemCats: {} };
+    this._ud = { categories: null, itemCats: {}, itemQty: {} };
     this._priv = { lists: [] };
     this._privJson = '';
     this._privSub = false;
@@ -335,6 +355,7 @@ class CustomListCard extends HTMLElement {
       L.items.forEach((i) => {
         if (i.uid !== data.item) return;
         if (data.status) i.status = data.status;
+        if (data.rename) i.summary = data.rename;
         if (data.description !== undefined) i.description = data.description;
       });
     } else if (service === 'remove_item') {
@@ -381,7 +402,7 @@ class CustomListCard extends HTMLElement {
   async _loadUserData() {
     try {
       const res = await this._hass.callWS({ type: 'frontend/get_user_data', key: CLC_STORE_KEY });
-      if (res && res.value) this._ud = { categories: res.value.categories || null, itemCats: res.value.itemCats || {} };
+      if (res && res.value) this._ud = { categories: res.value.categories || null, itemCats: res.value.itemCats || {}, itemQty: res.value.itemQty || {} };
     } catch (e) { /* nessun dato salvato */ }
     this._udLoaded = true;
     this._renderAll();
@@ -425,7 +446,8 @@ class CustomListCard extends HTMLElement {
       const p = clcParseDesc(it.description);
       let cat = desc ? p.cat : null;
       if (!cat) cat = this._guessCat(it.summary, base);
-      return { uid: it.uid, name: it.summary, done: it.status === 'completed', cat, rest: p.rest, eid };
+      const qty = desc ? p.qty : (this._ud.itemQty[clcNorm(it.summary)] || '');
+      return { uid: it.uid, name: it.summary, done: it.status === 'completed', cat, qty, rest: p.rest, eid };
     });
   }
 
@@ -470,8 +492,10 @@ class CustomListCard extends HTMLElement {
 
   _add(force) {
     const inp = this.shadowRoot.getElementById('inp');
+    const qtyInp = this.shadowRoot.getElementById('qty');
     const raw = (inp.value || '').trim();
     if (!raw || !this._active) return;
+    const qty = clcQty(qtyInp.value);
     const items = this._activeItems();
     const found = items.find((i) => clcNorm(i.name) === clcNorm(raw));
     if (found) { this._reuse(found); return; }
@@ -490,27 +514,116 @@ class CustomListCard extends HTMLElement {
     const cat = (sel && sel !== '__auto' && cats.includes(sel)) ? sel : this._guessCat(name, cats);
     if (sel && sel !== '__auto') this._rememberCat(name, cat);
     const data = { item: name };
-    if (this._supportsDesc(this._active)) data.description = clcBuildDesc(cat, '');
-    else this._rememberCat(name, cat);
+    if (this._supportsDesc(this._active)) data.description = clcBuildDesc(cat, qty, '');
+    else { this._rememberCat(name, cat); this._rememberQty(name, qty); }
     this._call('add_item', data);
     inp.value = '';
+    qtyInp.value = '';
     this._pending = null;
     this._renderPending();
     this._showToast('', clcNorm(name), cat);
   }
 
+  // voce già in lista: toglie la spunta e, se è stata scritta una quantità, la aggiorna
   _reuse(item) {
     const inp = this.shadowRoot.getElementById('inp');
-    if (item.done) {
-      this._setLocal(item.uid, { status: 'needs_action' });
-      this._call('update_item', { item: item.uid, status: 'needs_action' });
+    const qtyInp = this.shadowRoot.getElementById('qty');
+    const qty = clcQty(qtyInp.value);
+    const qtyChanged = !!qty && qty !== (item.qty || '');
+    const data = { item: item.uid };
+    const patch = {};
+    if (item.done) { data.status = 'needs_action'; patch.status = 'needs_action'; }
+    if (qtyChanged) {
+      if (this._supportsDesc(this._active)) {
+        data.description = clcBuildDesc(item.cat, qty, item.rest);
+        patch.description = data.description;
+      } else {
+        this._rememberQty(item.name, qty);
+      }
+    }
+    if (Object.keys(patch).length) {
+      this._setLocal(item.uid, patch);
+      this._call('update_item', data);
     }
     inp.value = '';
+    qtyInp.value = '';
     this._pending = null;
     this._renderPending();
-    this._showToast(item.done ? '«' + item.name + '» era già spuntata: ho tolto la spunta' : '«' + item.name + '» è già in lista', clcNorm(item.name), item.cat);
+    let msg = item.done ? '«' + item.name + '» era già spuntata: ho tolto la spunta' : '«' + item.name + '» è già in lista';
+    if (qtyChanged) msg += ' · quantità: ' + qty;
+    this._showToast(msg, clcNorm(item.name), item.cat);
     this._renderData();
   }
+
+  _rememberQty(name, qty) {
+    const k = clcNorm(name);
+    if (qty) this._ud.itemQty[k] = qty; else delete this._ud.itemQty[k];
+    this._saveUserData();
+  }
+
+  _setQty(item, value) {
+    const qty = clcQty(value);
+    if (qty === (item.qty || '')) return;
+    if (this._supportsDesc(this._active)) {
+      const description = clcBuildDesc(item.cat, qty, item.rest);
+      this._setLocal(item.uid, { description });
+      this._call('update_item', { item: item.uid, description });
+    } else {
+      this._rememberQty(item.name, qty);
+    }
+  }
+
+  _openEdit(item, focusId) {
+    if (!item) return;
+    this._editUid = item.uid;
+    this._renderList();
+    const f = this.shadowRoot.getElementById(focusId || 'eName');
+    if (f) { f.focus(); if (f.select) f.select(); }
+  }
+
+  _closeEdit() {
+    this._editUid = null;
+    this._confirmItemDel = false;
+    this._renderList();
+  }
+
+  _saveEdit() {
+    const item = this._activeItems().find((i) => i.uid === this._editUid);
+    if (!item) { this._closeEdit(); return; }
+    const root = this.shadowRoot;
+    const name = clcCap((root.getElementById('eName').value || '').replace(/\s+/g, ' ').trim());
+    const qty = clcQty(root.getElementById('eQty').value);
+    const catSel = root.getElementById('eCat').value;
+    if (!name) { this._showToast('Il nome non può essere vuoto'); return; }
+    const renamed = name !== item.name;
+    if (renamed && this._activeItems().some((i) => i.uid !== item.uid && clcNorm(i.name) === clcNorm(name))) {
+      this._showToast('«' + name + '» è già in lista');
+      return;
+    }
+    const cat = catSel || item.cat;
+    const data = { item: item.uid };
+    const patch = {};
+    if (renamed) { data.rename = name; patch.summary = name; }
+    if (this._supportsDesc(this._active)) {
+      if (cat !== item.cat || qty !== (item.qty || '')) {
+        data.description = clcBuildDesc(cat, qty, item.rest);
+        patch.description = data.description;
+      }
+    }
+    if (cat !== item.cat || renamed) this._rememberCat(name, cat);
+    if (!this._supportsDesc(this._active)) {
+      if (renamed) this._rememberQty(item.name, '');
+      this._rememberQty(name, qty);
+    }
+    if (Object.keys(patch).length) {
+      this._setLocal(item.uid, patch);
+      this._call('update_item', data);
+    }
+    this._editUid = null;
+    this._showToast('', clcNorm(name), cat);
+    this._renderData();
+  }
+
 
   _toggle(item) {
     const status = item.done ? 'needs_action' : 'completed';
@@ -529,7 +642,7 @@ class CustomListCard extends HTMLElement {
     if (!cat || cat === item.cat) return;
     this._rememberCat(item.name, cat);
     if (this._supportsDesc(this._active)) {
-      const description = clcBuildDesc(cat, item.rest);
+      const description = clcBuildDesc(cat, item.qty, item.rest);
       this._setLocal(item.uid, { description });
       this._call('update_item', { item: item.uid, description });
     }
@@ -577,7 +690,7 @@ class CustomListCard extends HTMLElement {
       if (!this._supportsDesc(eid)) return;
       this._mapItems(eid, base).forEach((i) => {
         if (clcNorm(i.cat) !== clcNorm(from)) return;
-        const description = clcBuildDesc(to, i.rest);
+        const description = clcBuildDesc(to, i.qty, i.rest);
         this._items[eid] = (this._items[eid] || []).map((x) => (x.uid === i.uid ? Object.assign({}, x, { description }) : x));
         this._callFor(eid, 'update_item', { item: i.uid, description });
       });
@@ -653,7 +766,9 @@ class CustomListCard extends HTMLElement {
           </div>
           <div class="addrow">
             <label for="inp" class="sr">Nuova voce</label>
-            <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="done">
+            <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="next">
+            <label for="qty" class="sr">Quantità</label>
+            <input id="qty" class="qtyf" type="text" placeholder="Qtà" autocomplete="off" enterkeyhint="done" maxlength="16">
             <button class="btn" data-action="add" type="button">${CLC_ICONS.plus}Aggiungi</button>
           </div>
           <div class="opts">
@@ -693,6 +808,38 @@ class CustomListCard extends HTMLElement {
     root.addEventListener('click', (e) => this._onClick(e));
     root.addEventListener('change', (e) => this._onChange(e));
     root.addEventListener('keydown', (e) => this._onKey(e));
+    // tenere premuta una voce (o tasto destro) apre la modifica
+    const rowIdx = (e) => {
+      const b = e.composedPath().find((n) => n.classList && n.classList.contains('chk'));
+      return b ? Number(b.dataset.i) : -1;
+    };
+    const cancelPress = () => { clearTimeout(this._pressTm); this._pressTm = null; };
+    root.addEventListener('pointerdown', (e) => {
+      this._suppressClick = false;
+      if (e.button !== 0) return;
+      const i = rowIdx(e);
+      if (i < 0) return;
+      this._pressXY = [e.clientX, e.clientY];
+      cancelPress();
+      this._pressTm = setTimeout(() => {
+        this._pressTm = null;
+        this._suppressClick = true;
+        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) { /* ignorato */ } }
+        this._openEdit(this._rows[i]);
+      }, 500);
+    });
+    root.addEventListener('pointermove', (e) => {
+      if (this._pressTm && this._pressXY && Math.hypot(e.clientX - this._pressXY[0], e.clientY - this._pressXY[1]) > 10) cancelPress();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => root.addEventListener(ev, cancelPress));
+    root.addEventListener('contextmenu', (e) => {
+      const i = rowIdx(e);
+      if (i < 0) return;
+      e.preventDefault();
+      cancelPress();
+      const item = this._rows[i];
+      if (item && this._editUid !== item.uid) this._openEdit(item);
+    });
     root.getElementById('inp').addEventListener('input', () => {
       if (this._pending) { this._pending = null; this._renderPending(); }
     });
@@ -702,9 +849,11 @@ class CustomListCard extends HTMLElement {
     const t = e.composedPath()[0];
     if (!t || t.tagName !== 'INPUT') return;
     e.stopPropagation();
+    if ((t.id === 'eName' || t.id === 'eQty') && e.key === 'Escape') { e.preventDefault(); this._closeEdit(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (t.id === 'inp') this._add(false);
+    if (t.id === 'inp' || t.id === 'qty') this._add(false);
+    else if (t.id === 'eName' || t.id === 'eQty') this._saveEdit();
     else if (t.id === 'newcatInp') this._saveNewCat();
     else if (t.id === 'mnew') this._addCatFromManage();
     else if (t.id === 'ren') this._catAction('save', this._editCat);
@@ -731,6 +880,7 @@ class CustomListCard extends HTMLElement {
   }
 
   _onClick(e) {
+    if (this._suppressClick) { this._suppressClick = false; e.preventDefault(); return; }
     const btn = e.composedPath().find((n) => n.dataset && n.dataset.action && n.tagName === 'BUTTON');
     if (!btn) return;
     const a = btn.dataset.action;
@@ -740,12 +890,23 @@ class CustomListCard extends HTMLElement {
       case 'add': this._add(false); break;
       case 'add-force': this._add(true); break;
       case 'pick': if (item) this._reuse(item); break;
+      case 'qty-edit': this._openEdit(item, 'eQty'); break;
+      case 'edit-save': this._saveEdit(); break;
+      case 'edit-cancel': this._closeEdit(); break;
+      case 'edit-del': {
+        const it = this._activeItems().find((x) => x.uid === this._editUid);
+        if (!it) { this._closeEdit(); break; }
+        if (!this._confirmItemDel) { this._confirmItemDel = true; this._renderList(); break; }
+        this._editUid = null; this._confirmItemDel = false;
+        this._remove(it);
+        break;
+      }
       case 'cancel-pending': this._pending = null; this._renderPending(); break;
       case 'toggle': if (item) this._toggle(item); break;
       case 'remove': if (item) this._remove(item); break;
       case 'tab':
         this._active = btn.dataset.eid; this._pending = null; this._toast = ''; this._flashKey = null;
-        this._listSetOpen = false; this._confirmListDel = false;
+        this._listSetOpen = false; this._confirmListDel = false; this._editUid = null;
         this._renderAll(); break;
       case 'newlist': this._openNewList(); break;
       case 'newlist-cancel': this.shadowRoot.getElementById('newlist').hidden = true; break;
@@ -998,12 +1159,36 @@ class CustomListCard extends HTMLElement {
     const idx = this._rowIndex(item);
     const flash = this._flashKey && clcNorm(item.name) === this._flashKey;
     const opts = cats.map((c) => `<option value="${clcEsc(c)}"${c === item.cat ? ' selected' : ''}>${clcEsc(c)}</option>`).join('');
-    return `<div class="row${flash ? ' flash' : ''}">
+    if (this._editUid === item.uid) {
+      const copts = cats.map((c) => `<option value="${clcEsc(c)}"${c === item.cat ? ' selected' : ''}>${clcEsc(c)}</option>`).join('');
+      return `<div class="row editing"><div class="editbox" role="group" aria-label="Modifica ${clcEsc(item.name)}">
+        <label for="eName" class="sr">Nome</label>
+        <input id="eName" class="small" type="text" value="${clcEsc(item.name)}" autocomplete="off" enterkeyhint="done">
+        <div class="erow">
+          <label for="eQty" class="sr">Quantità</label>
+          <input id="eQty" class="small qtyin" type="text" value="${clcEsc(item.qty || '')}" placeholder="Qtà" maxlength="16" autocomplete="off" enterkeyhint="done">
+          <label for="eCat" class="sr">Categoria</label>
+          <select id="eCat">${copts}</select>
+        </div>
+        <div class="eact">
+          <button type="button" class="link danger" data-action="edit-del">${this._confirmItemDel ? 'Tocca di nuovo per eliminare' : 'Elimina'}</button>
+          <span class="sp"></span>
+          <button type="button" class="btn small ghost" data-action="edit-cancel">Annulla</button>
+          <button type="button" class="btn small" data-action="edit-save">Salva</button>
+        </div>
+      </div></div>`;
+    }
+    let qty = '';
+    if (item.qty) {
+      qty = `<button type="button" class="qty" data-action="qty-edit" data-i="${idx}" aria-label="Quantità di ${clcEsc(item.name)}: ${clcEsc(item.qty)}. Modifica">${clcEsc(item.qty)}</button>`;
+    }
+    return `<div class="row${flash ? ' flash' : ''}${item.done ? ' done' : ''}">
       <button type="button" class="chk" data-action="toggle" data-i="${idx}" aria-pressed="${item.done}">
         <span class="box">${CLC_ICONS.check}</span>
         <span class="name">${clcEsc(item.name)}</span>
         ${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}
       </button>
+      ${qty}
       <span class="ibtn" title="Sposta in un'altra categoria">${CLC_ICONS.folder}<select data-action="move" data-i="${idx}" aria-label="Sposta ${clcEsc(item.name)} in un'altra categoria">${opts}</select></span>
       <button type="button" class="ibtn" data-action="remove" data-i="${idx}" aria-label="Rimuovi ${clcEsc(item.name)}">${CLC_ICONS.x}</button>
     </div>`;
@@ -1056,7 +1241,15 @@ class CustomListCard extends HTMLElement {
       if (this._cartOpen) html += cart.map((i) => this._row(i, true, cats)).join('');
       html += '</div>';
     }
+    const keep = {};
+    if (this._renderedEditUid && this._renderedEditUid === this._editUid) {
+      ['eName', 'eQty', 'eCat'].forEach((id) => { const n = this.shadowRoot.getElementById(id); if (n) keep[id] = n.value; });
+    }
+    this._renderedEditUid = this._editUid;
+    const focused = this.shadowRoot.activeElement ? this.shadowRoot.activeElement.id : null;
     el.innerHTML = html;
+    Object.keys(keep).forEach((id) => { const n = this.shadowRoot.getElementById(id); if (n) n.value = keep[id]; });
+    if (focused && keep[focused] !== undefined) { const n = this.shadowRoot.getElementById(focused); if (n) n.focus(); }
     if (this._pending) this._renderPending();
   }
 
