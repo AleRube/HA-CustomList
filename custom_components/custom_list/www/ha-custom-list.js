@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.9.0';
+const CLC_VERSION = '0.10.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -68,8 +68,8 @@ function clcQty(s) {
 // quantità non indicata = 1
 const CLC_DEFAULT_QTY = '1';
 function clcQtyOr1(s) { return clcQty(s) || CLC_DEFAULT_QTY; }
-// unità di misura: '' = pezzi (pz), mostrati come semplice numero
-const CLC_UNITS = [['', 'pz'], ['g', 'g'], ['hg', 'hg'], ['kg', 'kg'], ['ml', 'ml'], ['lt', 'lt'], ['conf', 'conf']];
+// unità di misura: '' = Q.tà nel menu, mostrata come «pz» sulle voci
+const CLC_UNITS = [['', 'Q.tà'], ['g', 'g'], ['hg', 'hg'], ['kg', 'kg'], ['ml', 'ml'], ['lt', 'lt'], ['conf', 'conf']];
 const CLC_UNIT_ALIASES = {
   g: 'g', gr: 'g', grammi: 'g', hg: 'hg', etto: 'hg', etti: 'hg', kg: 'kg', chili: 'kg', kili: 'kg',
   ml: 'ml', l: 'lt', lt: 'lt', litro: 'lt', litri: 'lt', conf: 'conf', 'conf.': 'conf', confezione: 'conf', confezioni: 'conf',
@@ -92,6 +92,12 @@ function clcQtyJoin(num, unit) {
   const u = unit || p.unit;
   const n = p.num || CLC_DEFAULT_QTY;
   return clcQty(u ? n + ' ' + u : n);
+}
+// testo della quantità sulla voce: i pezzi diventano «6 pz»
+function clcQtyLabel(qty) {
+  const p = clcQtyParts(qty);
+  if (!p.unit && /^\d+(?:[.,]\d+)?$/.test(p.num)) return p.num + ' pz';
+  return clcQty(qty);
 }
 function clcUnitOptions(sel) {
   return CLC_UNITS.map(([v, l]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${l}</option>`).join('');
@@ -607,7 +613,7 @@ class CustomListCard extends HTMLElement {
       this._call('update_item', data);
     }
     let msg = item.done ? '«' + item.name + '» rimessa in lista' : '«' + item.name + '» è già in lista';
-    msg += ' · quantità: ' + qty;
+    msg += ' · quantità: ' + clcQtyLabel(qty);
     this._showToast(msg, clcNorm(item.name), item.cat);
     this._renderData();
   }
@@ -638,7 +644,7 @@ class CustomListCard extends HTMLElement {
     const item = this._askQty ? this._activeItems().find((i) => i.uid === this._askQty) : null;
     if (!item) { this._askQty = null; el.innerHTML = ''; return; }
     const n = clcEsc(item.name);
-    const prev = item.qty ? `<button type="button" class="btn small ghost" data-action="ask-prev">Come prima: ${clcEsc(item.qty)}</button>` : '';
+    const prev = item.qty ? `<button type="button" class="btn small ghost" data-action="ask-prev">Come prima: ${clcEsc(clcQtyLabel(item.qty))}</button>` : '';
     el.innerHTML = `<div class="panel" role="group" aria-label="Quantità di ${n}">
       <label class="msg" for="askQtyInp"><strong>«${n}»</strong> ${item.done ? 'era già nella lista, spuntata' : 'è già in lista'}. Inserisci la quantità:</label>
       <div class="addcat">
@@ -1076,6 +1082,7 @@ class CustomListCard extends HTMLElement {
       case 'add-force': this._add(true); break;
       case 'pick': if (item) this._reuse(item); break;
       case 'qty-edit': this._openEdit(item, 'eQty'); break;
+      case 'edit': this._openEdit(item); break;
       case 'ask-ok': this._confirmAsk(this._askValue()); break;
       case 'ask-prev': {
         const it = this._activeItems().find((x) => x.uid === this._askQty);
@@ -1375,7 +1382,8 @@ class CustomListCard extends HTMLElement {
     }
     let qty = '';
     {
-      qty = `<button type="button" class="qty" data-action="qty-edit" data-i="${idx}" aria-label="Quantità di ${clcEsc(item.name)}: ${clcEsc(item.qty)}. Modifica">${clcEsc(item.qty)}</button>`;
+      const ql = clcQtyLabel(item.qty);
+      qty = `<button type="button" class="qty" data-action="qty-edit" data-i="${idx}" aria-label="Quantità di ${clcEsc(item.name)}: ${clcEsc(ql)}. Modifica">${clcEsc(ql)}</button>`;
     }
     return `<div class="row${flash ? ' flash' : ''}${item.done ? ' done' : ''}">
       <button type="button" class="chk" data-action="toggle" data-i="${idx}" aria-pressed="${item.done}">
@@ -1384,7 +1392,7 @@ class CustomListCard extends HTMLElement {
         ${showCat ? `<span class="tag">${clcEsc(item.cat)}</span>` : ''}
       </button>
       ${qty}
-      <button type="button" class="ibtn" data-action="remove" data-i="${idx}" aria-label="Rimuovi ${clcEsc(item.name)}">${CLC_ICONS.x}</button>
+      <button type="button" class="ibtn" data-action="edit" data-i="${idx}" aria-label="Modifica ${clcEsc(item.name)}" title="Modifica">${CLC_ICONS.edit}</button>
     </div>`;
   }
 
