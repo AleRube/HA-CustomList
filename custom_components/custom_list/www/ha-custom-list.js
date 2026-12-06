@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.6.0';
+const CLC_VERSION = '0.7.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -65,6 +65,9 @@ function clcBuildDesc(cat, qty, rest) {
 function clcQty(s) {
   return String(s == null ? '' : s).replace(/[\[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16);
 }
+// quantità non indicata = 1
+const CLC_DEFAULT_QTY = '1';
+function clcQtyOr1(s) { return clcQty(s) || CLC_DEFAULT_QTY; }
 
 const CLC_ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -446,7 +449,7 @@ class CustomListCard extends HTMLElement {
       const p = clcParseDesc(it.description);
       let cat = desc ? p.cat : null;
       if (!cat) cat = this._guessCat(it.summary, base);
-      const qty = desc ? p.qty : (this._ud.itemQty[clcNorm(it.summary)] || '');
+      const qty = (desc ? p.qty : this._ud.itemQty[clcNorm(it.summary)]) || CLC_DEFAULT_QTY;
       return { uid: it.uid, name: it.summary, done: it.status === 'completed', cat, qty, rest: p.rest, eid };
     });
   }
@@ -495,7 +498,7 @@ class CustomListCard extends HTMLElement {
     const qtyInp = this.shadowRoot.getElementById('qty');
     const raw = (inp.value || '').trim();
     if (!raw || !this._active) return;
-    const qty = clcQty(qtyInp.value);
+    const qty = clcQtyOr1(qtyInp.value);
     const items = this._activeItems();
     const found = items.find((i) => clcNorm(i.name) === clcNorm(raw));
     if (found) { this._reuse(found); return; }
@@ -542,8 +545,9 @@ class CustomListCard extends HTMLElement {
     if (a) a.focus();
   }
 
-  // toglie la spunta e imposta la quantità ('' = nessuna quantità)
-  _applyReuse(item, qty) {
+  // toglie la spunta e imposta la quantità (vuota = 1)
+  _applyReuse(item, value) {
+    const qty = clcQtyOr1(value);
     const qtyChanged = qty !== (item.qty || '');
     const data = { item: item.uid };
     const patch = {};
@@ -561,8 +565,7 @@ class CustomListCard extends HTMLElement {
       this._call('update_item', data);
     }
     let msg = item.done ? '«' + item.name + '» rimessa in lista' : '«' + item.name + '» è già in lista';
-    if (qty) msg += ' · quantità: ' + qty;
-    else if (item.qty) msg += ' · senza quantità';
+    msg += ' · quantità: ' + qty;
     this._showToast(msg, clcNorm(item.name), item.cat);
     this._renderData();
   }
@@ -576,7 +579,7 @@ class CustomListCard extends HTMLElement {
     const item = this._activeItems().find((i) => i.uid === this._askQty);
     this._askQty = null;
     this._renderAsk();
-    if (item) this._applyReuse(item, clcQty(value));
+    if (item) this._applyReuse(item, value);
     const inp = this.shadowRoot.getElementById('inp');
     if (inp) inp.focus();
   }
@@ -591,11 +594,11 @@ class CustomListCard extends HTMLElement {
     el.innerHTML = `<div class="panel" role="group" aria-label="Quantità di ${n}">
       <label class="msg" for="askQtyInp"><strong>«${n}»</strong> ${item.done ? 'era già nella lista, spuntata' : 'è già in lista'}. Inserisci la quantità:</label>
       <div class="addcat">
-        <input id="askQtyInp" class="small" type="text" placeholder="Qtà, es. 2 o 500 g" maxlength="16" autocomplete="off" enterkeyhint="done">
+        <input id="askQtyInp" class="small" type="text" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
         <button type="button" class="btn small" data-action="ask-ok">Conferma</button>
       </div>
       <div class="actions">${prev}<button type="button" class="btn small ghost" data-action="ask-cancel">Annulla</button></div>
-      <div class="sub">Lascia vuoto e conferma per non indicare la quantità.</div>
+      <div class="sub">Se lasci vuoto, la quantità è 1.</div>
     </div>`;
   }
 
@@ -606,7 +609,7 @@ class CustomListCard extends HTMLElement {
   }
 
   _setQty(item, value) {
-    const qty = clcQty(value);
+    const qty = clcQtyOr1(value);
     if (qty === (item.qty || '')) return;
     if (this._supportsDesc(this._active)) {
       const description = clcBuildDesc(item.cat, qty, item.rest);
@@ -636,7 +639,7 @@ class CustomListCard extends HTMLElement {
     if (!item) { this._closeEdit(); return; }
     const root = this.shadowRoot;
     const name = clcCap((root.getElementById('eName').value || '').replace(/\s+/g, ' ').trim());
-    const qty = clcQty(root.getElementById('eQty').value);
+    const qty = clcQtyOr1(root.getElementById('eQty').value);
     const catSel = root.getElementById('eCat').value;
     if (!name) { this._showToast('Il nome non può essere vuoto'); return; }
     const renamed = name !== item.name;
@@ -812,7 +815,7 @@ class CustomListCard extends HTMLElement {
             <label for="inp" class="sr">Nuova voce</label>
             <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="next">
             <label for="qty" class="sr">Quantità</label>
-            <input id="qty" class="qtyf" type="text" placeholder="Qtà" autocomplete="off" enterkeyhint="done" maxlength="16">
+            <input id="qty" class="qtyf" type="text" placeholder="Qtà 1" autocomplete="off" enterkeyhint="done" maxlength="16">
             <button class="btn" data-action="add" type="button">${CLC_ICONS.plus}Aggiungi</button>
           </div>
           <div class="opts">
@@ -1222,7 +1225,7 @@ class CustomListCard extends HTMLElement {
         <input id="eName" class="small" type="text" value="${clcEsc(item.name)}" autocomplete="off" enterkeyhint="done">
         <div class="erow">
           <label for="eQty" class="sr">Quantità</label>
-          <input id="eQty" class="small qtyin" type="text" value="${clcEsc(item.qty || '')}" placeholder="Qtà" maxlength="16" autocomplete="off" enterkeyhint="done">
+          <input id="eQty" class="small qtyin" type="text" value="${clcEsc(item.qty)}" placeholder="1" maxlength="16" autocomplete="off" enterkeyhint="done">
           <label for="eCat" class="sr">Categoria</label>
           <select id="eCat">${copts}</select>
         </div>
@@ -1235,7 +1238,7 @@ class CustomListCard extends HTMLElement {
       </div></div>`;
     }
     let qty = '';
-    if (item.qty) {
+    {
       qty = `<button type="button" class="qty" data-action="qty-edit" data-i="${idx}" aria-label="Quantità di ${clcEsc(item.name)}: ${clcEsc(item.qty)}. Modifica">${clcEsc(item.qty)}</button>`;
     }
     return `<div class="row${flash ? ' flash' : ''}${item.done ? ' done' : ''}">

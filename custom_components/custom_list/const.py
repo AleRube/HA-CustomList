@@ -1,7 +1,7 @@
 """Costanti di Custom List."""
 
 DOMAIN = "custom_list"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 URL_BASE = "/custom_list"
 CARD_FILE = "ha-custom-list.js"
 SERVICE_CREATE_LIST = "create_list"
