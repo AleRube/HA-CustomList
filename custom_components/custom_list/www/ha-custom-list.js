@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.12.0';
+const CLC_VERSION = '0.13.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -109,7 +109,8 @@ const CLC_ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
-  fold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>',
+  fold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20l5-5 5 5M7 4l5 5 5-5"/></svg>',
+  unfold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
@@ -123,8 +124,8 @@ const CLC_STYLE = `
 :host { display: block; }
 [hidden] { display: none !important; }
 .wrap > div:empty { display: none; }
-ha-card { padding: 16px 16px 12px; }
-.wrap { display: flex; flex-direction: column; gap: 14px; }
+ha-card { padding: 12px 14px; }
+.wrap { display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 svg { width: 18px; height: 18px; flex: none; }
@@ -132,25 +133,37 @@ svg { width: 18px; height: 18px; flex: none; }
 .head { display: flex; align-items: center; gap: 12px; }
 .title { font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
 .sub { font-size: 13px; color: var(--secondary-text-color); }
-.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.tab { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--divider-color); background: transparent; font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; color: var(--primary-text-color); }
-.tab .n { font-size: 12px; opacity: 0.8; }
-.tab svg { width: 14px; height: 14px; }
-.tab.new { border-style: dashed; color: var(--secondary-text-color); }
+.topbar { display: flex; align-items: center; gap: 6px; }
+.lbtn { flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 10px 0 14px; border: 1px solid var(--divider-color); border-radius: 10px; background: transparent; color: var(--primary-text-color); font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.lbtn .ln { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbtn .n { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+.lbtn svg { width: 16px; height: 16px; color: var(--secondary-text-color); }
+.lbtn > svg:last-child { margin-left: auto; }
+.tool { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.tool svg { width: 20px; height: 20px; }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tool.add { width: 48px; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+.tool.add svg { width: 22px; height: 22px; }
+@container (max-width: 300px) { .topbar { gap: 4px; } .tool, .tool.add { width: 38px; } .lbtn { padding: 0 6px 0 8px; gap: 4px; } .lbtn .n { display: none; } }
+.lists { display: flex; flex-direction: column; gap: 8px; }
+.lopt { width: 100%; min-height: 56px; box-sizing: border-box; padding: 6px 14px; border: 2px solid var(--divider-color); border-radius: 10px; background: transparent; color: var(--primary-text-color); font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 10px; text-align: left; }
+.lopt[aria-current="true"] { border-color: var(--primary-color); background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12); }
+.lopt .lt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lopt small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+.lopt small svg { width: 13px; height: 13px; }
+.lopt .n { flex: none; font-size: 14px; font-weight: 400; color: var(--secondary-text-color); }
+.lnew { min-height: 48px; border: 1px dashed var(--secondary-text-color); border-radius: 10px; background: none; color: var(--primary-color); font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .vis { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; }
 .opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); cursor: pointer; }
 .opt input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
 .opt b { display: block; font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
 .opt small { display: block; font-size: 13px; color: var(--secondary-text-color); }
 .opt.off { opacity: 0.55; cursor: not-allowed; }
-.tab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
 input[type="text"] { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
 input.small { height: 40px; font-size: 15px; }
 input.qtyf { flex: none; width: 52px; padding: 0 6px; text-align: center; }
 select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 15px; }
 .erow select.unit, .addcat select.unit { flex: none; width: 74px; height: 40px; background: var(--card-background-color, #fff); }
-.topbar { display: flex; align-items: center; gap: 10px; }
-.btn.open { flex: 1; min-width: 0; height: 44px; justify-content: center; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 dialog.dlg { box-sizing: border-box; width: min(440px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); margin: max(24px, 8vh) auto auto; padding: 0; border: 0; border-radius: 16px; overflow: auto; overscroll-behavior: contain; color: var(--primary-text-color); background: linear-gradient(var(--card-background-color, #fff) 0 0), var(--primary-background-color, #fff); box-shadow: 0 12px 40px rgba(0,0,0,0.35); }
 dialog.dlg::backdrop { background: rgba(0,0,0,0.5); }
@@ -182,9 +195,6 @@ dialog.dlg::backdrop { background: rgba(0,0,0,0.5); }
 .btn.small { height: 40px; padding: 0 14px; font-size: 14px; }
 .btn.ghost { background: none; color: var(--secondary-text-color); }
 .link { min-height: 40px; padding: 0 10px; border: 0; background: none; border-radius: 8px; color: var(--primary-color); font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; }
-.seg { display: flex; background: var(--secondary-background-color); border-radius: 8px; padding: 2px; flex: none; }
-.seg button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary-text-color); font-size: 13px; font-weight: 500; }
-.seg button[aria-pressed="true"] { background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
 .panel { border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--secondary-background-color); }
 .panel .msg { font-size: 14px; line-height: 1.4; color: var(--primary-text-color); }
 .panel .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -193,8 +203,6 @@ dialog.dlg::backdrop { background: rgba(0,0,0,0.5); }
 .toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.18); color: var(--primary-text-color); font-size: 14px; }
 .toast:empty { display: none; }
 .list { display: flex; flex-direction: column; gap: 6px; }
-.bar { display: flex; align-items: center; gap: 2px; padding-left: 10px; font-size: 13px; color: var(--secondary-text-color); }
-.bar .cnt { flex: 1; min-width: 0; }
 .link:disabled { opacity: 0.35; cursor: default; }
 .empty { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); font-size: 14px; }
 .group { display: flex; flex-direction: column; }
@@ -308,6 +316,7 @@ class CustomListCard extends HTMLElement {
 
   disconnectedCallback() {
     this._closeAdd();
+    this._closeLists();
     this._unsubscribeAll();
     if (this._privUnsub) { try { this._privUnsub(); } catch (e) { /* ignorato */ } }
     this._privUnsub = null;
@@ -543,6 +552,29 @@ class CustomListCard extends HTMLElement {
   _rememberCat(name, cat) {
     this._ud.itemCats[clcNorm(name)] = cat;
     this._saveUserData();
+  }
+
+  /* ---------- popup delle liste ---------- */
+
+  _openLists() {
+    const dlg = this.shadowRoot.getElementById('listDlg');
+    if (dlg.open) return;
+    this._showNewList(false);
+    this._renderTabs();
+    dlg.showModal();
+    const cur = dlg.querySelector('.lopt[aria-current="true"]');
+    if (cur) cur.focus();
+  }
+
+  _closeLists() {
+    if (!this._built) return;
+    const dlg = this.shadowRoot.getElementById('listDlg');
+    if (dlg.open) dlg.close();
+  }
+
+  _showNewList(show) {
+    this.shadowRoot.getElementById('newlist').hidden = !show;
+    this.shadowRoot.getElementById('newlistBtn').hidden = show;
   }
 
   /* ---------- popup di inserimento ---------- */
@@ -982,27 +1014,12 @@ class CustomListCard extends HTMLElement {
       <ha-card>
         <div class="wrap">
           <div class="head" id="head" hidden><div class="title" id="title"></div></div>
-          <div class="tabs" id="tabs" role="tablist" aria-label="Scegli la lista"></div>
-          <div class="panel" id="newlist" hidden>
-            <label for="newlistInp" class="msg">Nome della nuova lista</label>
-            <input id="newlistInp" class="small" type="text" placeholder="Es. Spesa, Regali, Farmacia" autocomplete="off">
-            <fieldset class="vis">
-              <legend class="sr">Chi può vedere la lista</legend>
-              <label class="opt" id="optShared"><input type="radio" name="vis" value="shared" id="visShared"><span><b>${CLC_ICONS.users} Condivisa</b><small>La vedono e la modificano tutti gli utenti di casa</small></span></label>
-              <label class="opt" id="optPrivate"><input type="radio" name="vis" value="private" id="visPrivate"><span><b>${CLC_ICONS.lock} Privata</b><small>La vedi e la modifichi solo tu</small></span></label>
-            </fieldset>
-            <div class="sub" id="newlistNote"></div>
-            <div class="actions">
-              <button class="btn small ghost" type="button" data-action="newlist-cancel">Annulla</button>
-              <button class="btn small" type="button" data-action="newlist-save" id="newlistSave">Crea lista</button>
-            </div>
-          </div>
           <div class="topbar">
-            <button class="btn open" data-action="open-add" id="openAdd" type="button" aria-haspopup="dialog">${CLC_ICONS.plus}Aggiungi</button>
-            <div class="seg" role="group" aria-label="Ordina">
-              <button type="button" data-action="sort" data-sort="cat" id="sortCat">Categorie</button>
-              <button type="button" data-action="sort" data-sort="az" id="sortAz">A–Z</button>
-            </div>
+            <button class="lbtn" data-action="open-lists" id="listBtn" type="button" aria-haspopup="dialog"></button>
+            <button class="tool" data-action="sort" id="sortBtn" type="button"></button>
+            <button class="tool" data-action="undo" id="undoBtn" type="button" title="Annulla l'ultima azione" aria-label="Annulla l'ultima azione">${CLC_ICONS.undo}</button>
+            <button class="tool" data-action="fold-all" id="foldBtn" type="button"></button>
+            <button class="tool add" data-action="open-add" id="openAdd" type="button" aria-haspopup="dialog" title="Aggiungi" aria-label="Aggiungi">${CLC_ICONS.plus}</button>
           </div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
           <div class="list" id="list"></div>
@@ -1021,6 +1038,30 @@ class CustomListCard extends HTMLElement {
           <div id="manage"></div>
         </div>
       </ha-card>
+      <dialog class="dlg" id="listDlg" aria-labelledby="listDlgTitle">
+        <div class="dbody">
+          <div class="dhead">
+            <h2 id="listDlgTitle">Scegli la lista</h2>
+            <button class="ibtn" type="button" data-action="close-lists" aria-label="Chiudi">${CLC_ICONS.x}</button>
+          </div>
+          <div class="lists" id="lists"></div>
+          <button class="lnew" type="button" data-action="newlist" id="newlistBtn">${CLC_ICONS.plus}Nuova lista</button>
+          <div class="panel" id="newlist" hidden>
+            <label for="newlistInp" class="msg">Nome della nuova lista</label>
+            <input id="newlistInp" class="small" type="text" placeholder="Es. Spesa, Regali, Farmacia" autocomplete="off">
+            <fieldset class="vis">
+              <legend class="sr">Chi può vedere la lista</legend>
+              <label class="opt" id="optShared"><input type="radio" name="vis" value="shared" id="visShared"><span><b>${CLC_ICONS.users} Condivisa</b><small>La vedono e la modificano tutti gli utenti di casa</small></span></label>
+              <label class="opt" id="optPrivate"><input type="radio" name="vis" value="private" id="visPrivate"><span><b>${CLC_ICONS.lock} Privata</b><small>La vedi e la modifichi solo tu</small></span></label>
+            </fieldset>
+            <div class="sub" id="newlistNote"></div>
+            <div class="actions">
+              <button class="btn small ghost" type="button" data-action="newlist-cancel">Annulla</button>
+              <button class="btn small" type="button" data-action="newlist-save" id="newlistSave">Crea lista</button>
+            </div>
+          </div>
+        </div>
+      </dialog>
       <dialog class="dlg" id="addDlg" aria-labelledby="addTitle">
         <div class="dbody">
           <div class="dhead">
@@ -1091,12 +1132,15 @@ class CustomListCard extends HTMLElement {
       const item = this._rows[i];
       if (item && this._editUid !== item.uid) this._openEdit(item);
     });
-    const dlg = root.getElementById('addDlg');
-    dlg.addEventListener('close', () => this._resetAdd());
-    // si chiude anche toccando fuori, ma solo se il tocco è iniziato fuori
-    let downOut = false;
-    dlg.addEventListener('pointerdown', (e) => { downOut = e.target === dlg; });
-    dlg.addEventListener('click', (e) => { if (downOut && e.target === dlg) this._closeAdd(); });
+    root.getElementById('addDlg').addEventListener('close', () => this._resetAdd());
+    root.getElementById('listDlg').addEventListener('close', () => this._showNewList(false));
+    // i popup si chiudono anche toccando fuori, ma solo se il tocco è iniziato fuori
+    ['addDlg', 'listDlg'].forEach((id) => {
+      const dlg = root.getElementById(id);
+      let downOut = false;
+      dlg.addEventListener('pointerdown', (e) => { downOut = e.target === dlg; });
+      dlg.addEventListener('click', (e) => { if (downOut && e.target === dlg) dlg.close(); });
+    });
     root.getElementById('inp').addEventListener('input', () => {
       if (this._pending) { this._pending = null; this._renderPending(); }
       if (this._askQty) this._closeAsk();
@@ -1174,14 +1218,16 @@ class CustomListCard extends HTMLElement {
       case 'tab':
         this._active = btn.dataset.eid; this._pending = null; this._toast = ''; this._flashKey = null;
         this._listSetOpen = false; this._confirmListDel = false; this._editUid = null; this._askQty = null;
-        this._renderAll(); break;
+        this._closeLists(); this._renderAll(); break;
+      case 'open-lists': this._openLists(); break;
+      case 'close-lists': this._closeLists(); break;
       case 'newlist': this._openNewList(); break;
-      case 'newlist-cancel': this.shadowRoot.getElementById('newlist').hidden = true; break;
+      case 'newlist-cancel': this._showNewList(false); break;
       case 'newlist-save': this._createList(); break;
       case 'listset': this._listSetOpen = !this._listSetOpen; this._confirmListDel = false; this._renderListSet(); break;
       case 'list-rename': this._renamePrivList(); break;
       case 'list-del': this._deletePrivList(); break;
-      case 'sort': this._sort = btn.dataset.sort; this._saveUi(); this._renderData(); break;
+      case 'sort': this._sort = this._sort === 'cat' ? 'az' : 'cat'; this._saveUi(); this._renderData(); break;
       case 'group': {
         const c = this._catsCache[Number(btn.dataset.ci)];
         if (c != null) { this._collapsed[c] = !this._collapsed[c]; this._saveUi(); this._renderList(); }
@@ -1238,8 +1284,7 @@ class CustomListCard extends HTMLElement {
   _canCreateShared() { return this._hasCreateService() || this._isAdmin(); }
 
   _openNewList() {
-    const box = this.shadowRoot.getElementById('newlist');
-    box.hidden = false;
+    this._showNewList(true);
     const can = this._canCreateShared();
     const shared = this.shadowRoot.getElementById('visShared');
     shared.disabled = !can;
@@ -1250,6 +1295,7 @@ class CustomListCard extends HTMLElement {
     const inp = this.shadowRoot.getElementById('newlistInp');
     inp.value = '';
     inp.focus();
+    this.shadowRoot.getElementById('newlist').scrollIntoView({ block: 'nearest' });
   }
 
   async _createList() {
@@ -1268,7 +1314,7 @@ class CustomListCard extends HTMLElement {
       this._items['p:' + id] = [];
       this._active = 'p:' + id;
       this._savePriv();
-      root.getElementById('newlist').hidden = true;
+      this._closeLists();
       this._renderAll();
       this._showToast('Lista privata «' + name + '» creata: la vedi solo tu');
       return;
@@ -1290,7 +1336,7 @@ class CustomListCard extends HTMLElement {
         if (res.type === 'abort') throw new Error(res.reason === 'already_configured' ? 'esiste già una lista con questo nome' : res.reason);
         if (res.type !== 'create_entry') throw new Error('creazione non completata');
       }
-      root.getElementById('newlist').hidden = true;
+      this._closeLists();
       note.textContent = '';
       if (this._config.entities.length) {
         this._showToast('Lista «' + name + '» creata. Per vederla qui aggiungila alle entities della card.');
@@ -1371,12 +1417,33 @@ class CustomListCard extends HTMLElement {
   _renderTabs() {
     if (!this._built || !this._hass) return;
     const ids = this._listIds();
-    const el = this.shadowRoot.getElementById('tabs');
-    el.innerHTML = ids.map((eid) => {
-      const left = (this._items[eid] || []).filter((i) => i.status !== 'completed').length;
-      const priv = this._isPriv(eid);
-      return `<button type="button" class="tab" role="tab" data-action="tab" data-eid="${clcEsc(eid)}" aria-selected="${eid === this._active}"${priv ? ' title="Lista privata"' : ''}>${priv ? CLC_ICONS.lock : ''}${clcEsc(this._entityName(eid))}<span class="n">${left}</span></button>`;
-    }).join('') + `<button type="button" class="tab new" data-action="newlist">${CLC_ICONS.plus}Lista</button>`;
+    const left = (eid) => (this._items[eid] || []).filter((i) => i.status !== 'completed').length;
+    const a = this._active;
+    const btn = this.shadowRoot.getElementById('listBtn');
+    const name = a ? this._entityName(a) : 'Liste';
+    btn.innerHTML = `${a && this._isPriv(a) ? CLC_ICONS.lock : ''}<span class="ln">${clcEsc(name)}</span>${a ? `<span class="n">${left(a)}</span>` : ''}${CLC_ICONS.down}`;
+    btn.setAttribute('aria-label', a ? `Lista ${name}, ${left(a)} da spuntare. Cambia lista` : 'Scegli o crea una lista');
+    this.shadowRoot.getElementById('lists').innerHTML = ids.map((eid) => `<button type="button" class="lopt" data-action="tab" data-eid="${clcEsc(eid)}" aria-current="${eid === a}">
+        <span class="lt">${clcEsc(this._entityName(eid))}<small>${this._isPriv(eid) ? CLC_ICONS.lock + 'Privata, la vedi solo tu' : 'Condivisa'}</small></span>
+        <span class="n">${left(eid)} da spuntare</span></button>`).join('');
+  }
+
+  // tasti della riga in alto: ordinamento, annulla, comprimi
+  _renderTools() {
+    const root = this.shadowRoot;
+    const byCat = this._sort === 'cat';
+    const sort = root.getElementById('sortBtn');
+    sort.innerHTML = byCat ? CLC_ICONS.tags : 'A–Z';
+    sort.title = byCat ? 'Ordine per categorie: passa ad A–Z' : 'Ordine A–Z: passa alle categorie';
+    sort.setAttribute('aria-label', sort.title);
+    root.getElementById('undoBtn').disabled = !this._canUndo();
+    const vis = this._visibleCats || [];
+    const allClosed = vis.length > 0 && vis.every((c) => this._collapsed[c]);
+    const fold = root.getElementById('foldBtn');
+    fold.innerHTML = allClosed ? CLC_ICONS.unfold : CLC_ICONS.fold;
+    fold.title = allClosed ? 'Espandi tutto' : 'Comprimi tutto';
+    fold.setAttribute('aria-label', fold.title);
+    fold.disabled = !vis.length;
   }
 
   _renderCatSelect(value) {
@@ -1467,13 +1534,11 @@ class CustomListCard extends HTMLElement {
   _renderList() {
     if (!this._built) return;
     const el = this.shadowRoot.getElementById('list');
-    const sortCat = this.shadowRoot.getElementById('sortCat');
-    const sortAz = this.shadowRoot.getElementById('sortAz');
-    sortCat.setAttribute('aria-pressed', String(this._sort === 'cat'));
-    sortAz.setAttribute('aria-pressed', String(this._sort === 'az'));
+    this._visibleCats = [];
+    this._renderTools();
     if (!this._hass) return;
     if (!this._active) {
-      el.innerHTML = '<div class="empty">Nessuna lista: creane una con «+ Lista».</div>';
+      el.innerHTML = '<div class="empty">Nessuna lista: creane una dal tasto «Liste».</div>';
       return;
     }
     if (this._error) { el.innerHTML = `<div class="err">${clcEsc(this._error)}</div>`; return; }
@@ -1486,15 +1551,8 @@ class CustomListCard extends HTMLElement {
     let html = '';
     this._visibleCats = [];
     const groups = this._sort === 'cat' ? cats.map((c, ci) => ({ c, ci, items: todo.filter((i) => i.cat === c) })).filter((g) => g.items.length) : [];
-    const canUndo = this._canUndo();
-    if (items.length || canUndo) {
-      const allClosed = groups.length > 0 && groups.every((g) => this._collapsed[g.c]);
-      const fold = groups.length ? `<button type="button" class="link" data-action="fold-all">${CLC_ICONS.fold}${allClosed ? 'Espandi tutto' : 'Comprimi tutto'}</button>` : '';
-      html += `<div class="bar"><span class="cnt">Da spuntare: ${todo.length}</span>
-        <button type="button" class="link undo" data-action="undo" title="Annulla l'ultima azione" aria-label="Annulla l'ultima azione"${canUndo ? '' : ' disabled'}>${CLC_ICONS.undo}Annulla</button>${fold}</div>`;
-    }
     if (!items.length) {
-      html += '<div class="empty">Lista vuota: premi «Aggiungi» per inserire la prima voce.</div>';
+      html += '<div class="empty">Lista vuota: premi + per inserire la prima voce.</div>';
     } else if (!todo.length) {
       html += '<div class="empty">Hai spuntato tutto.</div>';
     }
@@ -1514,6 +1572,7 @@ class CustomListCard extends HTMLElement {
       if (this._cartOpen) html += cart.map((i) => this._row(i, true, cats)).join('');
       html += '</div>';
     }
+    this._renderTools();
     const keep = {};
     if (this._renderedEditUid && this._renderedEditUid === this._editUid) {
       ['eName', 'eQty', 'eUnit', 'eCat'].forEach((id) => { const n = this.shadowRoot.getElementById(id); if (n) keep[id] = n.value; });
@@ -1533,8 +1592,7 @@ class CustomListCard extends HTMLElement {
     const done = items.filter((i) => i.done).length;
     const pct = items.length ? Math.round((done / items.length) * 100) : 0;
     this.shadowRoot.getElementById('prog').style.width = pct + '%';
-    const kindLabel = !this._active ? '' : (this._isPriv(this._active) ? 'Privata · ' : 'Condivisa · ');
-    this.shadowRoot.getElementById('progress').textContent = kindLabel + done + ' di ' + items.length + ' spuntate';
+    this.shadowRoot.getElementById('progress').textContent = done + (done === 1 ? ' spuntata' : ' spuntate');
     this.shadowRoot.getElementById('listsetBtn').hidden = !this._isPriv(this._active);
   }
 

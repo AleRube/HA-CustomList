@@ -6,7 +6,8 @@ Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film
 
 <img src="docs/screenshot.png" alt="Custom List Card con la lista della spesa" width="380"> <img src="docs/aggiungi.png" alt="Il popup Aggiungi con le voci simili proposte" width="380">
 
-- Premi **Aggiungi**: si apre un popup in cui scrivi la voce, se vuoi la **quantità** con la sua **unità di misura** (Q.tà, g, hg, kg, ml, lt, conf), e confermi con *Aggiungi* (o Invio). In home resta così più spazio per la lista.
+- Tutti i comandi su **una sola riga**: scelta della lista, ordinamento, annulla, comprimi tutto e aggiungi. Il resto dello spazio è per la lista.
+- Premi **+**: si apre un popup in cui scrivi la voce, se vuoi la **quantità** con la sua **unità di misura** (Q.tà, g, hg, kg, ml, lt, conf), e confermi con *Aggiungi* (o Invio).
 - **Annulla (↶)**: torna indietro di una o più azioni sulla lista (aggiunte, spunte, modifiche, eliminazioni, «Rimuovi spuntati»).
 - **Modifica veloce**: tocca la matita accanto alla voce, oppure tienila premuta (tasto destro dal computer), per cambiarne nome, quantità e categoria, o per eliminarla.
 - **Niente doppioni**: se la voce c'è già non viene riscritta; se era spuntata le viene tolta la spunta, e se hai scritto una quantità viene aggiornata.
@@ -16,7 +17,7 @@ Card per Home Assistant per liste di ogni tipo (spesa, invitati, materiali, film
 - **Spuntati**: le voci spuntate escono dalla loro categoria e finiscono in una sezione unica, sempre chiusa. Se le togli la spunta o le riaggiungi, tornano nella loro categoria.
 - Categorie **comprimibili** una per una o tutte insieme con «Comprimi tutto».
 - Ordinamento **per categorie** o **alfabetico (A–Z)**.
-- Più liste nella stessa card (Spesa, Invitati, Materiali, Film…), con il numero di voci ancora da spuntare.
+- Più liste nella stessa card (Spesa, Invitati, Materiali, Film…): premi il nome della lista per sceglierne un'altra da un popup, con il numero di voci ancora da spuntare.
 - **Liste condivise o private**: chi crea una lista sceglie se la vedono e la modificano tutti gli utenti di casa, oppure se la vede solo lui.
 - Segue il tema di Home Assistant: chiaro, scuro o il tema che usi tu, anche nei menu a tendina.
 
@@ -50,7 +51,7 @@ L'icona dell'integrazione compare in *Dispositivi e servizi* e in HACS da Home A
 
 ## Liste condivise e private
 
-Con **+ Lista** crei una nuova lista e scegli come farla:
+Premi il nome della lista in alto: dal popup scegli quale vedere oppure, con **+ Nuova lista**, ne crei una e decidi come farla:
 
 <img src="docs/liste.png" alt="Liste condivise e lista privata con il lucchetto" width="420">
 
@@ -65,7 +66,7 @@ Con **+ Lista** crei una nuova lista e scegli come farla:
 - Le liste condivise si eliminano da *Impostazioni → Dispositivi e servizi → Lista delle cose da fare locale* (serve un amministratore).
 - Le liste condivise si possono creare anche da automazioni e script con il servizio `custom_list.create_list` (campo `name`).
 - Gli altri utenti non vedono le liste private né nella card né tramite l'interfaccia di Home Assistant. Restano comunque salvate nei file di configurazione sul server, quindi chi ha accesso a quei file (per esempio con l'add-on File editor o Samba) può leggerle.
-- Per vedere subito nella card le nuove liste condivise create con **+ Lista**, non impostare `entities` (la card mostra allora tutte le liste To-do).
+- Per vedere subito nella card le nuove liste condivise create con **+ Nuova lista**, non impostare `entities` (la card mostra allora tutte le liste To-do).
 
 ## Configurazione
 
@@ -104,13 +105,13 @@ categories:
 
 ## Come si usa
 
-- **Aggiungere**: premi *Aggiungi* sopra la lista, scrivi la voce nel popup e conferma. Il popup resta aperto per inserire altre voci di seguito; si chiude con *Chiudi*, ✕, *Esc* o toccando fuori. Con «Categoria: Automatica» la card sceglie la categoria in base al nome; puoi sceglierla tu dal menu.
+- **Aggiungere**: premi **+** in alto a destra, scrivi la voce nel popup e conferma. Il popup resta aperto per inserire altre voci di seguito; si chiude con *Chiudi*, ✕, *Esc* o toccando fuori. Con «Categoria: Automatica» la card sceglie la categoria in base al nome; puoi sceglierla tu dal menu.
 - **Nuova categoria**: dal menu Categoria del popup scegli *+ Nuova categoria…*, oppure usa il pulsante **Categorie** in fondo alla card.
 - **Quantità e unità**: scrivi il numero nel campo accanto alla voce e scegli l'unità (Q.tà, g, hg, kg, ml, lt, conf); se non scrivi niente è 1. Sulla voce le Q.tà si leggono in pezzi, per esempio «6 pz». Compare a destra di ogni voce; toccala per cambiarla. Quando riaggiungi una voce che è già in lista (anche spuntata), la card ti chiede la quantità: scrivila e conferma, tocca «Come prima» per tenere quella di prima, oppure conferma vuoto per quantità 1. Se l'avevi già scritta nel campo «Quantità», non te la chiede.
 - **Modificare una voce**: tocca la matita accanto alla voce, oppure tienila premuta (dal computer, tasto destro). Puoi cambiare nome, quantità e categoria, oppure eliminarla (va toccato due volte *Elimina*). *Esc* o *Annulla* chiudono senza salvare.
 - **Spostare una voce** in un'altra categoria: tienila premuta e cambia la categoria. La card se lo ricorda: se in futuro riaggiungi la stessa voce, finisce nella stessa categoria.
 - **Gestire le categorie** (pulsante *Categorie*): frecce per l'ordine, matita per rinominare, ✕ per eliminare (va toccata due volte; le voci passano in «Altro»). «Altro» resta sempre in fondo.
-- **Annullare**: il tasto **↶ Annulla** sopra la lista annulla l'ultima azione fatta su quella lista; premilo più volte per tornare indietro di più passi (fino a 30). Vale per la sessione aperta: se ricarichi la pagina la cronologia riparte da zero. Le modifiche alle categorie (crea, rinomina, elimina) non si annullano da qui.
+- **Annullare**: il tasto **↶** in alto annulla l'ultima azione fatta su quella lista; premilo più volte per tornare indietro di più passi (fino a 30). Vale per la sessione aperta: se ricarichi la pagina la cronologia riparte da zero. Le modifiche alle categorie (crea, rinomina, elimina) non si annullano da qui.
 - **Spuntare**: tocca il quadratino a sinistra della voce (il nome non spunta); va in «Spuntati». *Rimuovi spuntati* cancella dalla lista tutte le voci spuntate.
 
 ## Dove vengono salvati i dati
