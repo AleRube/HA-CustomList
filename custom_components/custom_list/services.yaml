@@ -5,3 +5,25 @@ create_list:
       example: Spesa
       selector:
         text:
+rename_list:
+  fields:
+    entity_id: &lista
+      required: true
+      example: todo.spesa
+      selector:
+        entity:
+          domain: todo
+    name:
+      required: true
+      example: Spesa
+      selector:
+        text:
+delete_list:
+  fields:
+    entity_id: *lista
+restore_list:
+  fields:
+    restore_id:
+      required: true
+      selector:
+        text:

@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.13.0';
+const CLC_VERSION = '0.14.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -146,7 +146,12 @@ svg { width: 18px; height: 18px; flex: none; }
 .tool.add svg { width: 22px; height: 22px; }
 @container (max-width: 300px) { .topbar { gap: 4px; } .tool, .tool.add { width: 38px; } .lbtn { padding: 0 6px 0 8px; gap: 4px; } .lbtn .n { display: none; } }
 .lists { display: flex; flex-direction: column; gap: 8px; }
-.lopt { width: 100%; min-height: 56px; box-sizing: border-box; padding: 6px 14px; border: 2px solid var(--divider-color); border-radius: 10px; background: transparent; color: var(--primary-text-color); font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 10px; text-align: left; }
+.lrow { display: flex; align-items: center; gap: 4px; }
+.lrow .ibtn { width: 44px; height: 44px; }
+.lundo { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; text-align: left; }
+.lundo span { min-width: 0; overflow-wrap: anywhere; }
+.btn.del { background: var(--error-color, #db4437); color: #fff; }
+.lopt { flex: 1; min-width: 0; min-height: 56px; box-sizing: border-box; padding: 6px 14px; border: 2px solid var(--divider-color); border-radius: 10px; background: transparent; color: var(--primary-text-color); font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 10px; text-align: left; }
 .lopt[aria-current="true"] { border-color: var(--primary-color); background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12); }
 .lopt .lt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lopt small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
@@ -252,8 +257,8 @@ class CustomListCard extends HTMLElement {
     this._privJson = '';
     this._privSub = false;
     this._privUnsub = null;
-    this._listSetOpen = false;
-    this._confirmListDel = false;
+    this._listEdit = null;
+    this._listUndo = [];
     this._udLoaded = false;
     this._active = null;
     this._pending = null;
@@ -328,7 +333,8 @@ class CustomListCard extends HTMLElement {
   /* ---------- dati ---------- */
 
   _entityIds() {
-    if (this._config.entities.length) return this._config.entities.map((e) => e.entity);
+    // una lista eliminata può essere ancora nella configurazione della card
+    if (this._config.entities.length) return this._config.entities.map((e) => e.entity).filter((e) => this._hass.states[e]);
     return Object.keys(this._hass.states).filter((e) => e.startsWith('todo.')).sort();
   }
 
@@ -359,7 +365,10 @@ class CustomListCard extends HTMLElement {
     if (!this._hass || !this._config) return;
     const ids = this._entityIds();
     const key = ids.join('|');
-    if (key === this._entityKey) return;
+    const names = ids.map((eid) => this._entityName(eid)).join('|');
+    const renamed = names !== this._namesKey;
+    this._namesKey = names;
+    if (key === this._entityKey) { if (renamed) this._renderTabs(); return; }
     this._entityKey = key;
     this._unsubscribeAll();
     if (this._selectAfterId && ids.includes(this._selectAfterId)) {
@@ -370,7 +379,7 @@ class CustomListCard extends HTMLElement {
       if (found) { this._active = found; this._selectAfter = null; this._selectAfterId = null; }
     }
     const all = this._listIds();
-    if (!all.includes(this._active)) this._active = all[0] || null;
+    if (!all.includes(this._active)) { this._active = all[0] || null; this._editUid = null; this._closeAdd(); }
     ids.forEach((eid) => this._subscribe(eid));
     this._renderAll();
   }
@@ -559,6 +568,9 @@ class CustomListCard extends HTMLElement {
   _openLists() {
     const dlg = this.shadowRoot.getElementById('listDlg');
     if (dlg.open) return;
+    this._listEdit = null;
+    this._toast = '';
+    this._renderToast();
     this._showNewList(false);
     this._renderTabs();
     dlg.showModal();
@@ -1028,13 +1040,11 @@ class CustomListCard extends HTMLElement {
             <div class="line">
               <span id="progress"></span>
               <span class="r">
-                <button class="link" type="button" data-action="listset" id="listsetBtn" hidden>${CLC_ICONS.lock}Lista</button>
                 <button class="link" type="button" data-action="manage">${CLC_ICONS.tags}Categorie</button>
                 <button class="link" type="button" data-action="clear">Rimuovi spuntati</button>
               </span>
             </div>
           </div>
-          <div id="listset"></div>
           <div id="manage"></div>
         </div>
       </ha-card>
@@ -1045,6 +1055,8 @@ class CustomListCard extends HTMLElement {
             <button class="ibtn" type="button" data-action="close-lists" aria-label="Chiudi">${CLC_ICONS.x}</button>
           </div>
           <div class="lists" id="lists"></div>
+          <div class="toast" id="listToast" role="status" aria-live="polite"></div>
+          <button class="lundo" type="button" data-action="list-undo" id="listUndo" hidden></button>
           <button class="lnew" type="button" data-action="newlist" id="newlistBtn">${CLC_ICONS.plus}Nuova lista</button>
           <div class="panel" id="newlist" hidden>
             <label for="newlistInp" class="msg">Nome della nuova lista</label>
@@ -1133,7 +1145,7 @@ class CustomListCard extends HTMLElement {
       if (item && this._editUid !== item.uid) this._openEdit(item);
     });
     root.getElementById('addDlg').addEventListener('close', () => this._resetAdd());
-    root.getElementById('listDlg').addEventListener('close', () => this._showNewList(false));
+    root.getElementById('listDlg').addEventListener('close', () => { this._listEdit = null; this._showNewList(false); this._renderTabs(); this._renderToast(); });
     // i popup si chiudono anche toccando fuori, ma solo se il tocco è iniziato fuori
     ['addDlg', 'listDlg'].forEach((id) => {
       const dlg = root.getElementById(id);
@@ -1153,6 +1165,7 @@ class CustomListCard extends HTMLElement {
     e.stopPropagation();
     if ((t.id === 'eName' || t.id === 'eQty') && e.key === 'Escape') { e.preventDefault(); this._closeEdit(); return; }
     if (t.id === 'askQtyInp' && e.key === 'Escape') { e.preventDefault(); this._closeAsk(); return; }
+    if (t.id === 'listName' && e.key === 'Escape') { e.preventDefault(); this._closeListEdit(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (t.id === 'inp' || t.id === 'qty') this._add(false);
@@ -1162,7 +1175,7 @@ class CustomListCard extends HTMLElement {
     else if (t.id === 'mnew') this._addCatFromManage();
     else if (t.id === 'ren') this._catAction('save', this._editCat);
     else if (t.id === 'newlistInp') this._createList();
-    else if (t.id === 'listName') this._renamePrivList();
+    else if (t.id === 'listName') this._renameList();
   }
 
   _onChange(e) {
@@ -1217,16 +1230,19 @@ class CustomListCard extends HTMLElement {
       case 'remove': if (item) this._remove(item); break;
       case 'tab':
         this._active = btn.dataset.eid; this._pending = null; this._toast = ''; this._flashKey = null;
-        this._listSetOpen = false; this._confirmListDel = false; this._editUid = null; this._askQty = null;
+        this._editUid = null; this._askQty = null;
         this._closeLists(); this._renderAll(); break;
       case 'open-lists': this._openLists(); break;
       case 'close-lists': this._closeLists(); break;
       case 'newlist': this._openNewList(); break;
       case 'newlist-cancel': this._showNewList(false); break;
       case 'newlist-save': this._createList(); break;
-      case 'listset': this._listSetOpen = !this._listSetOpen; this._confirmListDel = false; this._renderListSet(); break;
-      case 'list-rename': this._renamePrivList(); break;
-      case 'list-del': this._deletePrivList(); break;
+      case 'list-edit': this._editList(btn.dataset.eid); break;
+      case 'list-edit-cancel': case 'list-del-no': this._closeListEdit(); break;
+      case 'list-rename': this._renameList(); break;
+      case 'list-del': this._askDeleteList(); break;
+      case 'list-del-yes': this._deleteList(); break;
+      case 'list-undo': this._undoList(); break;
       case 'sort': this._sort = this._sort === 'cat' ? 'az' : 'cat'; this._saveUi(); this._renderData(); break;
       case 'group': {
         const c = this._catsCache[Number(btn.dataset.ci)];
@@ -1284,6 +1300,8 @@ class CustomListCard extends HTMLElement {
   _canCreateShared() { return this._hasCreateService() || this._isAdmin(); }
 
   _openNewList() {
+    this._listEdit = null;
+    this._renderTabs();
     this._showNewList(true);
     const can = this._canCreateShared();
     const shared = this.shadowRoot.getElementById('visShared');
@@ -1323,13 +1341,14 @@ class CustomListCard extends HTMLElement {
     const btn = root.getElementById('newlistSave');
     btn.disabled = true;
     note.textContent = 'Creo la lista…';
+    let created = null;
     try {
       if (this._hasCreateService()) {
         const r = await this._hass.callWS({
           type: 'call_service', domain: 'custom_list', service: 'create_list',
           service_data: { name }, return_response: true,
         });
-        this._selectAfterId = r && r.response ? r.response.entity_id : null;
+        created = r && r.response ? r.response.entity_id : null;
       } else {
         const flow = await this._hass.callApi('POST', 'config/config_entries/flow', { handler: 'local_todo', show_advanced_options: false });
         const res = await this._hass.callApi('POST', 'config/config_entries/flow/' + flow.flow_id, { todo_list_name: name });
@@ -1341,7 +1360,7 @@ class CustomListCard extends HTMLElement {
       if (this._config.entities.length) {
         this._showToast('Lista «' + name + '» creata. Per vederla qui aggiungila alle entities della card.');
       } else {
-        this._selectAfter = name;
+        if (created) this._selectShared(created); else this._selectAfter = name;
         this._showToast('Lista condivisa «' + name + '» creata: la vedono tutti');
       }
     } catch (e) {
@@ -1350,48 +1369,188 @@ class CustomListCard extends HTMLElement {
     btn.disabled = false;
   }
 
-  _renamePrivList() {
-    const L = this._privList(this._active);
+  /* ---------- rinomina, elimina e annulla delle liste ---------- */
+
+  _hasListServices() {
+    const c = this._hass && this._hass.services && this._hass.services.custom_list;
+    return !!(c && c.rename_list && c.delete_list && c.restore_list);
+  }
+
+  // le liste condivise si modificano solo se l'integrazione ha i servizi
+  _canEditList(id) { return this._isPriv(id) || this._hasListServices(); }
+
+  // si eliminano dalla card solo le liste locali: le altre appartengono a un'altra integrazione
+  _canDeleteList(id) {
+    if (this._isPriv(id)) return true;
+    const reg = this._hass.entities && this._hass.entities[id];
+    return !reg || !reg.platform || reg.platform === 'local_todo';
+  }
+
+  async _listService(service, data) {
+    const r = await this._hass.callWS({ type: 'call_service', domain: 'custom_list', service, service_data: data, return_response: true });
+    return (r && r.response) || {};
+  }
+
+  _editList(id) {
+    this._listEdit = { id, confirm: false };
+    this._toast = '';
+    this._renderToast();
+    this._showNewList(false);
+    this._renderTabs();
     const inp = this.shadowRoot.getElementById('listName');
-    const name = clcCatName(inp ? inp.value : '');
-    if (!L || !name) return;
-    if (this._listIds().some((id) => id !== this._active && clcNorm(this._entityName(id)) === clcNorm(name))) {
-      this._showToast('Hai già una lista con questo nome');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  _closeListEdit() {
+    this._listEdit = null;
+    this._renderTabs();
+  }
+
+  _pushListUndo(entry) { this._listUndo = (this._listUndo || []).concat([entry]).slice(-20); }
+
+  // esegue un'azione sulle liste una alla volta e mostra l'eventuale errore nel popup
+  async _listAction(fn) {
+    if (this._listBusy) return;
+    this._listBusy = true;
+    try {
+      await fn();
+    } catch (e) {
+      this._showToast('Non riuscito: ' + ((e && (e.message || (e.body && e.body.message))) || 'errore'));
+    }
+    this._listBusy = false;
+    this._renderTabs();
+  }
+
+  async _setListName(id, name) {
+    if (this._isPriv(id)) {
+      const L = this._privList(id);
+      if (!L) throw new Error('la lista non c\'è più');
+      L.name = name;
+      this._savePriv();
       return;
     }
-    L.name = name;
-    this._savePriv();
-    this._listSetOpen = false;
-    this._renderAll();
+    await this._listService('rename_list', { entity_id: id, name });
   }
 
-  _deletePrivList() {
-    const L = this._privList(this._active);
-    if (!L) return;
-    if (!this._confirmListDel) { this._confirmListDel = true; this._renderListSet(); return; }
-    this._priv.lists = this._priv.lists.filter((l) => l !== L);
-    delete this._items[this._active];
-    this._active = this._listIds()[0] || null;
-    this._savePriv();
-    this._listSetOpen = false;
-    this._confirmListDel = false;
-    this._renderAll();
-    this._showToast('Lista privata «' + L.name + '» eliminata');
+  _renameList() {
+    const ed = this._listEdit;
+    const inp = this.shadowRoot.getElementById('listName');
+    if (!ed || !inp) return;
+    const id = ed.id;
+    const from = this._entityName(id);
+    const name = clcCatName(inp.value);
+    if (!name) { this._showToast('Scrivi un nome per la lista'); return; }
+    if (name === from) { this._closeListEdit(); return; }
+    if (this._nameTaken(name, id)) { this._showToast('Hai già una lista con questo nome'); return; }
+    this._listAction(async () => {
+      await this._setListName(id, name);
+      this._pushListUndo({ type: 'rename', id, from, to: name });
+      this._listEdit = null;
+      this._showToast('«' + from + '» ora si chiama «' + name + '»');
+    });
   }
 
-  _renderListSet() {
-    if (!this._built) return;
-    const el = this.shadowRoot.getElementById('listset');
-    const L = this._privList(this._active);
-    if (!this._listSetOpen || !L) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="panel">
-      <div class="mhead"><span>${CLC_ICONS.lock} Lista privata</span><button type="button" class="btn small ghost" data-action="listset">Chiudi</button></div>
-      <div class="sub">Questa lista è salvata nel tuo profilo Home Assistant: gli altri utenti non la vedono.</div>
-      <label for="listName" class="msg">Nome</label>
-      <div class="addcat"><input id="listName" class="small" type="text" value="${clcEsc(L.name)}" autocomplete="off">
-        <button type="button" class="btn small" data-action="list-rename">Salva</button></div>
-      <div class="actions"><button type="button" class="link danger" data-action="list-del">${this._confirmListDel ? 'Tocca di nuovo per eliminare la lista' : 'Elimina lista'}</button></div>
-    </div>`;
+  _nameTaken(name, skip) {
+    return this._listIds().some((x) => x !== skip && clcNorm(this._entityName(x)) === clcNorm(name));
+  }
+
+  _askDeleteList() {
+    if (!this._listEdit) return;
+    this._listEdit.confirm = true;
+    this._renderTabs();
+    const no = this.shadowRoot.getElementById('listDelNo');
+    if (no) no.focus();
+  }
+
+  _deleteList() {
+    const ed = this._listEdit;
+    if (!ed || !ed.confirm) return;
+    const id = ed.id;
+    const name = this._entityName(id);
+    const wasActive = id === this._active;
+    this._listAction(async () => {
+      if (this._isPriv(id)) {
+        const index = this._priv.lists.findIndex((l) => 'p:' + l.id === id);
+        if (index < 0) return;
+        const list = this._priv.lists.splice(index, 1)[0];
+        this._savePriv();
+        delete this._items[id];
+        this._pushListUndo({ type: 'delete', id, name, list, index, wasActive });
+        this._listEdit = null;
+        if (wasActive) { this._active = this._listIds()[0] || null; this._editUid = null; }
+        this._renderAll();
+      } else {
+        const res = await this._listService('delete_list', { entity_id: id });
+        this._pushListUndo({ type: 'delete', id, name, restoreId: res.restore_id, wasActive });
+        this._listEdit = null;
+      }
+      this._showToast('Lista «' + name + '» eliminata');
+    });
+  }
+
+  _undoList() {
+    const e = (this._listUndo || [])[(this._listUndo || []).length - 1];
+    if (!e) return;
+    this._listAction(async () => {
+      if (e.type === 'rename') {
+        if (this._nameTaken(e.from, e.id)) throw new Error('c\'è già una lista «' + e.from + '»');
+        await this._setListName(e.id, e.from);
+        this._showToast('La lista si chiama di nuovo «' + e.from + '»');
+      } else {
+        if (this._nameTaken(e.name)) throw new Error('c\'è già una lista «' + e.name + '»');
+        if (e.list) {
+          this._priv.lists.splice(e.index, 0, e.list);
+          this._items[e.id] = e.list.items || [];
+          this._savePriv();
+          if (e.wasActive) this._active = e.id;
+        } else {
+          const res = await this._listService('restore_list', { restore_id: e.restoreId });
+          // se l'id di prima era occupato, le azioni precedenti seguono quello nuovo
+          if (res.entity_id && res.entity_id !== e.id) {
+            this._listUndo.forEach((u) => { if (u !== e && u.id === e.id) u.id = res.entity_id; });
+            (this._undo || []).forEach((u) => { if (u.list === e.id) u.list = res.entity_id; });
+          }
+          if (e.wasActive) this._selectShared(res.entity_id);
+        }
+        this._showToast('Lista «' + e.name + '» ripristinata con le sue voci');
+      }
+      this._listUndo = this._listUndo.filter((u) => u !== e);
+      this._renderAll();
+    });
+  }
+
+  // apre una lista condivisa appena creata, anche se l'entità deve ancora arrivare
+  _selectShared(id) {
+    if (!id) return;
+    if (this._entityIds().includes(id)) { this._active = id; this._renderAll(); } else this._selectAfterId = id;
+  }
+
+  _listRow(eid, left) {
+    const name = clcEsc(this._entityName(eid));
+    const ed = this._listEdit;
+    if (ed && ed.id === eid && ed.confirm) {
+      const n = (this._items[eid] || []).length;
+      const what = n ? ` e ${n === 1 ? 'la sua voce' : 'le sue ' + n + ' voci'}` : '';
+      return `<div class="panel" role="group" aria-label="Conferma eliminazione">
+        <div class="msg">Eliminare la lista <strong>«${name}»</strong>${what}?${this._isPriv(eid) ? '' : ' È condivisa: sparisce per tutti gli utenti di casa.'}</div>
+        <div class="actions"><button type="button" class="btn small ghost" data-action="list-del-no" id="listDelNo">No, tienila</button>
+          <button type="button" class="btn small del" data-action="list-del-yes">Sì, elimina</button></div></div>`;
+    }
+    if (ed && ed.id === eid) {
+      const conf = this._config.entities.find((e) => e.entity === eid);
+      const fixed = !!(conf && conf.name);
+      return `<div class="panel" role="group" aria-label="Modifica la lista ${name}">
+        <label for="listName" class="msg">Nome della lista</label>
+        <input id="listName" class="small" type="text" value="${name}" maxlength="40" autocomplete="off" enterkeyhint="done"${fixed ? ' disabled' : ''}>
+        ${fixed ? '<div class="sub">Il nome è impostato nella configurazione della card: si cambia lì.</div>' : ''}
+        ${this._canDeleteList(eid) ? '' : '<div class="sub">Questa lista appartiene a un\'altra integrazione: si elimina da lì.</div>'}
+        <div class="eact">${this._canDeleteList(eid) ? '<button type="button" class="link danger" data-action="list-del">Elimina</button>' : ''}<span class="sp"></span>
+          <button type="button" class="btn small ghost" data-action="list-edit-cancel">Annulla</button>
+          ${fixed ? '' : '<button type="button" class="btn small" data-action="list-rename">Salva</button>'}</div></div>`;
+    }
+    return `<div class="lrow"><button type="button" class="lopt" data-action="tab" data-eid="${clcEsc(eid)}" aria-current="${eid === this._active}">
+        <span class="lt">${name}<small>${this._isPriv(eid) ? CLC_ICONS.lock + 'Privata, la vedi solo tu' : 'Condivisa'}</small></span>
+        <span class="n">${left} da spuntare</span></button>${this._canEditList(eid) ? `<button type="button" class="ibtn" data-action="list-edit" data-eid="${clcEsc(eid)}" aria-label="Modifica la lista ${name}" title="Rinomina o elimina">${CLC_ICONS.edit}</button>` : ''}</div>`;
   }
 
   _renderAll() {
@@ -1405,7 +1564,6 @@ class CustomListCard extends HTMLElement {
     this._renderToast();
     this._renderData();
     this._renderManage();
-    this._renderListSet();
   }
 
   _renderData() {
@@ -1423,9 +1581,22 @@ class CustomListCard extends HTMLElement {
     const name = a ? this._entityName(a) : 'Liste';
     btn.innerHTML = `${a && this._isPriv(a) ? CLC_ICONS.lock : ''}<span class="ln">${clcEsc(name)}</span>${a ? `<span class="n">${left(a)}</span>` : ''}${CLC_ICONS.down}`;
     btn.setAttribute('aria-label', a ? `Lista ${name}, ${left(a)} da spuntare. Cambia lista` : 'Scegli o crea una lista');
-    this.shadowRoot.getElementById('lists').innerHTML = ids.map((eid) => `<button type="button" class="lopt" data-action="tab" data-eid="${clcEsc(eid)}" aria-current="${eid === a}">
-        <span class="lt">${clcEsc(this._entityName(eid))}<small>${this._isPriv(eid) ? CLC_ICONS.lock + 'Privata, la vedi solo tu' : 'Condivisa'}</small></span>
-        <span class="n">${left(eid)} da spuntare</span></button>`).join('');
+    if (this._listEdit && !ids.includes(this._listEdit.id)) this._listEdit = null;
+    const box = this.shadowRoot.getElementById('lists');
+    const old = this.shadowRoot.getElementById('listName');
+    const typed = old && this._listEdit && this._listEdit.id === this._listEditDrawn ? [old.value, this.shadowRoot.activeElement === old] : null;
+    box.innerHTML = ids.map((eid) => this._listRow(eid, left(eid))).join('');
+    this._listEditDrawn = this._listEdit ? this._listEdit.id : null;
+    // un aggiornamento in arrivo non cancella il nome che si sta scrivendo
+    const inp = this.shadowRoot.getElementById('listName');
+    if (typed && inp) { inp.value = typed[0]; if (typed[1]) inp.focus(); }
+    const last = (this._listUndo || [])[(this._listUndo || []).length - 1];
+    const undo = this.shadowRoot.getElementById('listUndo');
+    undo.hidden = !last || !!this._listEdit;
+    if (last) {
+      undo.innerHTML = CLC_ICONS.undo + '<span>' + clcEsc(last.type === 'rename'
+        ? 'Annulla il cambio nome: torna «' + last.from + '»' : 'Annulla l\'eliminazione di «' + last.name + '»') + '</span>';
+    }
   }
 
   // tasti della riga in alto: ordinamento, annulla, comprimi
@@ -1490,7 +1661,9 @@ class CustomListCard extends HTMLElement {
     // con il popup aperto il messaggio si vede lì, altrimenti sopra la lista
     const html = this._toast ? CLC_ICONS.info + '<span>' + clcEsc(this._toast) + '</span>' : '';
     const open = this._addOpen();
-    this.shadowRoot.getElementById('toast').innerHTML = open ? '' : html;
+    const lists = this.shadowRoot.getElementById('listDlg').open;
+    this.shadowRoot.getElementById('toast').innerHTML = open || lists ? '' : html;
+    this.shadowRoot.getElementById('listToast').innerHTML = lists ? html : '';
     this.shadowRoot.getElementById('addToast').innerHTML = open ? html : '';
   }
 
@@ -1593,7 +1766,6 @@ class CustomListCard extends HTMLElement {
     const pct = items.length ? Math.round((done / items.length) * 100) : 0;
     this.shadowRoot.getElementById('prog').style.width = pct + '%';
     this.shadowRoot.getElementById('progress').textContent = done + (done === 1 ? ' spuntata' : ' spuntate');
-    this.shadowRoot.getElementById('listsetBtn').hidden = !this._isPriv(this._active);
   }
 
   _renderManage() {

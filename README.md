@@ -62,9 +62,11 @@ Premi il nome della lista in alto: dal popup scegli quale vedere oppure, con **+
 | Chi può crearla | Qualsiasi utente | Qualsiasi utente |
 | Visibile anche nella pagina *Liste* di HA, nell'app e negli assistenti vocali | Sì | No, solo in questa card |
 
-- Le liste private hanno il lucchetto accanto al nome. Dal pulsante **Lista** in fondo alla card le rinomini o le elimini.
-- Le liste condivise si eliminano da *Impostazioni → Dispositivi e servizi → Lista delle cose da fare locale* (serve un amministratore).
-- Le liste condivise si possono creare anche da automazioni e script con il servizio `custom_list.create_list` (campo `name`).
+- Le liste private hanno il lucchetto accanto al nome.
+- **Rinominare o eliminare**: nel popup delle liste tocca la matita accanto alla lista. Prima di eliminare, la card chiede conferma. L'id dell'entità (`todo.…`) non cambia quando rinomini.
+- **Annullare**: dopo un cambio nome o un'eliminazione, nel popup compare il tasto **↶ Annulla**. L'eliminazione annullata rimette la lista con voci, spunte, quantità e categorie. Si torna indietro di più passi, ma solo finché non ricarichi la pagina o chiudi l'app; per le liste condivise, anche finché non riavvii Home Assistant.
+- Una lista condivisa viene rinominata o eliminata per tutti; può farlo qualsiasi utente che ha il permesso di modificarla. Si eliminano dalla card solo le liste *Lista delle cose da fare locale*: quelle di altre integrazioni si eliminano da lì.
+- Le liste condivise si possono creare anche da automazioni e script con il servizio `custom_list.create_list` (campo `name`). Ci sono anche `rename_list`, `delete_list` e `restore_list`.
 - Gli altri utenti non vedono le liste private né nella card né tramite l'interfaccia di Home Assistant. Restano comunque salvate nei file di configurazione sul server, quindi chi ha accesso a quei file (per esempio con l'add-on File editor o Samba) può leggerle.
 - Per vedere subito nella card le nuove liste condivise create con **+ Nuova lista**, non impostare `entities` (la card mostra allora tutte le liste To-do).
 

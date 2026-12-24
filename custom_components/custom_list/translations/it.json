@@ -20,6 +20,40 @@
           "description": "Nome della nuova lista."
         }
       }
+    },
+    "rename_list": {
+      "name": "Rinomina lista condivisa",
+      "description": "Cambia il nome di una lista condivisa. L'id dell'entità resta lo stesso.",
+      "fields": {
+        "entity_id": {
+          "name": "Lista",
+          "description": "Lista da rinominare."
+        },
+        "name": {
+          "name": "Nome",
+          "description": "Nuovo nome della lista."
+        }
+      }
+    },
+    "delete_list": {
+      "name": "Elimina lista condivisa",
+      "description": "Elimina una lista condivisa con tutte le sue voci. La risposta contiene restore_id, per ripristinarla fino al riavvio di Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Lista",
+          "description": "Lista da eliminare."
+        }
+      }
+    },
+    "restore_list": {
+      "name": "Ripristina lista condivisa",
+      "description": "Rimette una lista eliminata con delete_list, con tutte le sue voci.",
+      "fields": {
+        "restore_id": {
+          "name": "Codice di ripristino",
+          "description": "Il restore_id restituito da delete_list."
+        }
+      }
     }
   }
 }

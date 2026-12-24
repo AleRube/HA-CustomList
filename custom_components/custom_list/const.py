@@ -1,8 +1,13 @@
 """Costanti di Custom List."""
 
 DOMAIN = "custom_list"
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 URL_BASE = "/custom_list"
 CARD_FILE = "ha-custom-list.js"
 SERVICE_CREATE_LIST = "create_list"
+SERVICE_RENAME_LIST = "rename_list"
+SERVICE_DELETE_LIST = "delete_list"
+SERVICE_RESTORE_LIST = "restore_list"
+SERVICES = (SERVICE_CREATE_LIST, SERVICE_RENAME_LIST, SERVICE_DELETE_LIST, SERVICE_RESTORE_LIST)
+MAX_BACKUPS = 20
 MAX_NAME_LENGTH = 60

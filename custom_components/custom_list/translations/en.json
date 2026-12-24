@@ -20,6 +20,40 @@
           "description": "Name of the new list."
         }
       }
+    },
+    "rename_list": {
+      "name": "Rename shared list",
+      "description": "Changes the name of a shared list. The entity ID stays the same.",
+      "fields": {
+        "entity_id": {
+          "name": "List",
+          "description": "List to rename."
+        },
+        "name": {
+          "name": "Name",
+          "description": "New name of the list."
+        }
+      }
+    },
+    "delete_list": {
+      "name": "Delete shared list",
+      "description": "Deletes a shared list with all its items. The response contains restore_id, to restore it until Home Assistant restarts.",
+      "fields": {
+        "entity_id": {
+          "name": "List",
+          "description": "List to delete."
+        }
+      }
+    },
+    "restore_list": {
+      "name": "Restore shared list",
+      "description": "Brings back a list deleted with delete_list, with all its items.",
+      "fields": {
+        "restore_id": {
+          "name": "Restore code",
+          "description": "The restore_id returned by delete_list."
+        }
+      }
     }
   }
 }
