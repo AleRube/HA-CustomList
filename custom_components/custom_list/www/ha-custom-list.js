@@ -5,7 +5,7 @@
  * https://github.com/AleRube/HA-CustomList
  */
 
-const CLC_VERSION = '0.11.0';
+const CLC_VERSION = '0.12.0';
 const CLC_STORE_KEY = 'custom_list_card';
 const CLC_PRIV_KEY = 'custom_list_card_private';
 const CLC_UI_KEY = 'custom-list-card:ui';
@@ -144,16 +144,27 @@ svg { width: 18px; height: 18px; flex: none; }
 .opt small { display: block; font-size: 13px; color: var(--secondary-text-color); }
 .opt.off { opacity: 0.55; cursor: not-allowed; }
 .tab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
-.addrow { display: flex; gap: 8px; }
 input[type="text"] { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
 input.small { height: 40px; font-size: 15px; }
 input.qtyf { flex: none; width: 52px; padding: 0 6px; text-align: center; }
 select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 15px; }
 .erow select.unit, .addcat select.unit { flex: none; width: 74px; height: 40px; background: var(--card-background-color, #fff); }
-.btn.add { width: 48px; padding: 0; justify-content: center; }
-.btn.add .lbl { display: none; }
-.wrap { container-type: inline-size; }
-@container (min-width: 470px) { .btn.add { width: auto; padding: 0 18px; } .btn.add .lbl { display: inline; } }
+.topbar { display: flex; align-items: center; gap: 10px; }
+.btn.open { flex: 1; min-width: 0; height: 44px; justify-content: center; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+dialog.dlg { box-sizing: border-box; width: min(440px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); margin: max(24px, 8vh) auto auto; padding: 0; border: 0; border-radius: 16px; overflow: auto; overscroll-behavior: contain; color: var(--primary-text-color); background: linear-gradient(var(--card-background-color, #fff) 0 0), var(--primary-background-color, #fff); box-shadow: 0 12px 40px rgba(0,0,0,0.35); }
+dialog.dlg::backdrop { background: rgba(0,0,0,0.5); }
+.dbody { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+.dbody > div:empty { display: none; }
+.dhead { display: flex; align-items: center; gap: 8px; }
+.dhead h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.dbody > input[type="text"] { flex: none; width: 100%; }
+.field { display: flex; align-items: center; gap: 8px; }
+.field > label { width: 76px; flex: none; font-size: 14px; color: var(--secondary-text-color); }
+.field input.qtyf { flex: 1; width: auto; }
+.field select { flex: 1; min-width: 0; width: auto; height: 48px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 16px; }
+.dact { display: flex; justify-content: flex-end; gap: 8px; }
+#pending:not(:empty) ~ .dact, #askqty:not(:empty) ~ .dact { display: none; }
 .qty { flex: none; min-width: 36px; max-width: 110px; height: 30px; padding: 0 10px; border: 0; border-radius: 15px; background: var(--secondary-background-color); color: var(--primary-text-color); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.done .qty { color: var(--secondary-text-color); }
 .chk, .nm { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
@@ -171,9 +182,6 @@ select.unit { flex: none; width: 74px; height: 48px; padding: 0 6px; border-radi
 .btn.small { height: 40px; padding: 0 14px; font-size: 14px; }
 .btn.ghost { background: none; color: var(--secondary-text-color); }
 .link { min-height: 40px; padding: 0 10px; border: 0; background: none; border-radius: 8px; color: var(--primary-color); font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; }
-.opts { display: flex; gap: 8px; align-items: center; }
-.opts label { font-size: 13px; color: var(--secondary-text-color); }
-.opts select { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 14px; }
 .seg { display: flex; background: var(--secondary-background-color); border-radius: 8px; padding: 2px; flex: none; }
 .seg button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary-text-color); font-size: 13px; font-weight: 500; }
 .seg button[aria-pressed="true"] { background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
@@ -299,6 +307,7 @@ class CustomListCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._closeAdd();
     this._unsubscribeAll();
     if (this._privUnsub) { try { this._privUnsub(); } catch (e) { /* ignorato */ } }
     this._privUnsub = null;
@@ -536,6 +545,38 @@ class CustomListCard extends HTMLElement {
     this._saveUserData();
   }
 
+  /* ---------- popup di inserimento ---------- */
+
+  _addOpen() { return !!this._built && this.shadowRoot.getElementById('addDlg').open; }
+
+  _openAdd() {
+    if (!this._active || this._addOpen()) return;
+    const root = this.shadowRoot;
+    this._editUid = null;
+    this._confirmItemDel = false;
+    this._toast = '';
+    this._renderToast();
+    this._renderList();
+    this._resetAdd();
+    this._renderCatSelect('__auto');
+    root.getElementById('addTitle').textContent = 'Aggiungi a «' + this._entityName(this._active) + '»';
+    root.getElementById('addDlg').showModal();
+    root.getElementById('inp').focus();
+  }
+
+  _closeAdd() { if (this._addOpen()) this.shadowRoot.getElementById('addDlg').close(); }
+
+  _resetAdd() {
+    const root = this.shadowRoot;
+    ['inp', 'qty', 'unit', 'newcatInp'].forEach((id) => { root.getElementById(id).value = ''; });
+    root.getElementById('newcat').hidden = true;
+    this._pending = null;
+    this._askQty = null;
+    this._renderPending();
+    this._renderAsk();
+    this._renderToast();
+  }
+
   _add(force) {
     const inp = this.shadowRoot.getElementById('inp');
     const qtyInp = this.shadowRoot.getElementById('qty');
@@ -552,6 +593,7 @@ class CustomListCard extends HTMLElement {
         this._pending = { name: clcCap(raw), uids: sim.map((i) => i.uid) };
         this._toast = '';
         this._renderPending(); this._renderToast();
+        this.shadowRoot.getElementById('pending').scrollIntoView({ block: 'nearest' });
         return;
       }
     }
@@ -570,7 +612,9 @@ class CustomListCard extends HTMLElement {
     unitSel.value = '';
     this._pending = null;
     this._renderPending();
-    this._showToast('', clcNorm(name), cat);
+    this._showToast('«' + name + '» aggiunta in ' + cat + ' · ' + clcQtyLabel(qty), clcNorm(name), cat);
+    this._renderList();
+    inp.focus(); // il popup resta aperto per la voce successiva
   }
 
   // voce già in lista: se la quantità non è stata scritta, la chiede
@@ -584,7 +628,7 @@ class CustomListCard extends HTMLElement {
     unitSel.value = '';
     this._pending = null;
     this._renderPending();
-    if (typed) { this._applyReuse(item, typed); return; }
+    if (typed) { this._applyReuse(item, typed); inp.focus(); return; }
     this._askQty = item.uid;
     this._toast = '';
     this._renderToast();
@@ -953,33 +997,13 @@ class CustomListCard extends HTMLElement {
               <button class="btn small" type="button" data-action="newlist-save" id="newlistSave">Crea lista</button>
             </div>
           </div>
-          <div class="addrow">
-            <label for="inp" class="sr">Nuova voce</label>
-            <input id="inp" type="text" placeholder="Aggiungi una voce…" autocomplete="off" enterkeyhint="next">
-            <label for="qty" class="sr">Quantità</label>
-            <input id="qty" class="qtyf" type="text" inputmode="decimal" placeholder="1" autocomplete="off" enterkeyhint="done" maxlength="16">
-            <label for="unit" class="sr">Unità di misura</label>
-            <select id="unit" class="unit">${clcUnitOptions('')}</select>
-            <button class="btn add" data-action="add" type="button" aria-label="Aggiungi">${CLC_ICONS.plus}<span class="lbl">Aggiungi</span></button>
-          </div>
-          <div class="opts">
-            <label for="cat">Categoria</label>
-            <select id="cat" data-action="cat-select"></select>
+          <div class="topbar">
+            <button class="btn open" data-action="open-add" id="openAdd" type="button" aria-haspopup="dialog">${CLC_ICONS.plus}Aggiungi</button>
             <div class="seg" role="group" aria-label="Ordina">
               <button type="button" data-action="sort" data-sort="cat" id="sortCat">Categorie</button>
               <button type="button" data-action="sort" data-sort="az" id="sortAz">A–Z</button>
             </div>
           </div>
-          <div class="panel" id="newcat" hidden>
-            <label for="newcatInp" class="msg">Nome della nuova categoria</label>
-            <div class="addcat">
-              <input id="newcatInp" class="small" type="text" placeholder="Es. Elettronica" autocomplete="off">
-              <button class="btn small" type="button" data-action="newcat-save">Crea</button>
-            </div>
-            <div class="actions"><button class="btn small ghost" type="button" data-action="newcat-cancel">Annulla</button></div>
-          </div>
-          <div id="pending"></div>
-          <div id="askqty"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
           <div class="list" id="list"></div>
           <div class="foot">
@@ -996,7 +1020,42 @@ class CustomListCard extends HTMLElement {
           <div id="listset"></div>
           <div id="manage"></div>
         </div>
-      </ha-card>`;
+      </ha-card>
+      <dialog class="dlg" id="addDlg" aria-labelledby="addTitle">
+        <div class="dbody">
+          <div class="dhead">
+            <h2 id="addTitle">Aggiungi</h2>
+            <button class="ibtn" type="button" data-action="close-add" aria-label="Chiudi">${CLC_ICONS.x}</button>
+          </div>
+          <label for="inp" class="sr">Nuova voce</label>
+          <input id="inp" type="text" placeholder="Cosa vuoi aggiungere?" autocomplete="off" enterkeyhint="done">
+          <div class="field">
+            <label for="qty">Quantità</label>
+            <input id="qty" class="qtyf" type="text" inputmode="decimal" placeholder="1" autocomplete="off" enterkeyhint="done" maxlength="16">
+            <label for="unit" class="sr">Unità di misura</label>
+            <select id="unit">${clcUnitOptions('')}</select>
+          </div>
+          <div class="field">
+            <label for="cat">Categoria</label>
+            <select id="cat" data-action="cat-select"></select>
+          </div>
+          <div class="panel" id="newcat" hidden>
+            <label for="newcatInp" class="msg">Nome della nuova categoria</label>
+            <div class="addcat">
+              <input id="newcatInp" class="small" type="text" placeholder="Es. Elettronica" autocomplete="off">
+              <button class="btn small" type="button" data-action="newcat-save">Crea</button>
+            </div>
+            <div class="actions"><button class="btn small ghost" type="button" data-action="newcat-cancel">Annulla</button></div>
+          </div>
+          <div id="pending"></div>
+          <div id="askqty"></div>
+          <div class="toast" id="addToast" role="status" aria-live="polite"></div>
+          <div class="dact">
+            <button class="btn ghost" type="button" data-action="close-add">Chiudi</button>
+            <button class="btn" type="button" data-action="add">${CLC_ICONS.plus}Aggiungi</button>
+          </div>
+        </div>
+      </dialog>`;
     root.addEventListener('click', (e) => this._onClick(e));
     root.addEventListener('change', (e) => this._onChange(e));
     root.addEventListener('keydown', (e) => this._onKey(e));
@@ -1032,6 +1091,12 @@ class CustomListCard extends HTMLElement {
       const item = this._rows[i];
       if (item && this._editUid !== item.uid) this._openEdit(item);
     });
+    const dlg = root.getElementById('addDlg');
+    dlg.addEventListener('close', () => this._resetAdd());
+    // si chiude anche toccando fuori, ma solo se il tocco è iniziato fuori
+    let downOut = false;
+    dlg.addEventListener('pointerdown', (e) => { downOut = e.target === dlg; });
+    dlg.addEventListener('click', (e) => { if (downOut && e.target === dlg) this._closeAdd(); });
     root.getElementById('inp').addEventListener('input', () => {
       if (this._pending) { this._pending = null; this._renderPending(); }
       if (this._askQty) this._closeAsk();
@@ -1079,6 +1144,8 @@ class CustomListCard extends HTMLElement {
     const i = btn.dataset.i != null ? Number(btn.dataset.i) : -1;
     const item = i >= 0 ? this._rows[i] : null;
     switch (a) {
+      case 'open-add': this._openAdd(); break;
+      case 'close-add': this._closeAdd(); break;
       case 'add': this._add(false); break;
       case 'add-force': this._add(true); break;
       case 'pick': if (item) this._reuse(item); break;
@@ -1353,8 +1420,11 @@ class CustomListCard extends HTMLElement {
 
   _renderToast() {
     if (!this._built) return;
-    const el = this.shadowRoot.getElementById('toast');
-    el.innerHTML = this._toast ? CLC_ICONS.info + '<span>' + clcEsc(this._toast) + '</span>' : '';
+    // con il popup aperto il messaggio si vede lì, altrimenti sopra la lista
+    const html = this._toast ? CLC_ICONS.info + '<span>' + clcEsc(this._toast) + '</span>' : '';
+    const open = this._addOpen();
+    this.shadowRoot.getElementById('toast').innerHTML = open ? '' : html;
+    this.shadowRoot.getElementById('addToast').innerHTML = open ? html : '';
   }
 
   _row(item, showCat, cats) {
@@ -1424,7 +1494,7 @@ class CustomListCard extends HTMLElement {
         <button type="button" class="link undo" data-action="undo" title="Annulla l'ultima azione" aria-label="Annulla l'ultima azione"${canUndo ? '' : ' disabled'}>${CLC_ICONS.undo}Annulla</button>${fold}</div>`;
     }
     if (!items.length) {
-      html += '<div class="empty">Lista vuota: scrivi qualcosa e premi +.</div>';
+      html += '<div class="empty">Lista vuota: premi «Aggiungi» per inserire la prima voce.</div>';
     } else if (!todo.length) {
       html += '<div class="empty">Hai spuntato tutto.</div>';
     }
@@ -1458,6 +1528,7 @@ class CustomListCard extends HTMLElement {
 
   _renderFooter() {
     if (!this._built) return;
+    this.shadowRoot.getElementById('openAdd').disabled = !this._active;
     const items = this._activeItems();
     const done = items.filter((i) => i.done).length;
     const pct = items.length ? Math.round((done / items.length) * 100) : 0;
